@@ -7,8 +7,11 @@ import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.db.WalletTransactionEntity
 import com.example.model.BidStatus
+import com.example.model.DriverCommissionRules
+import com.example.model.PeshawarData
 import com.example.model.RideStatus
 import com.example.model.VehicleCategory
+import com.example.model.formatPkPhone
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -258,6 +261,66 @@ class FirestoreSafarRepository(
             .handleStreamError(uid, OperationType.LIST, path)
     }
 
+    fun observeTopUpRequests(uid: String, isAdmin: Boolean): Flow<List<WalletTopUpRequest>> {
+        if (uid.isBlank()) return flowOf(emptyList())
+        val query = if (isAdmin) {
+            db.collection("wallet_topups")
+        } else {
+            db.collection("wallet_topups").whereEqualTo("driverUid", uid)
+        }
+        return query.snapshots()
+            .map { snap ->
+                snap.toObjects(WalletTopUpDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt.toEpochMillis() }
+                    .map { doc ->
+                        WalletTopUpRequest(
+                            docId = doc.id,
+                            driverUid = doc.driverUid,
+                            driverDocId = doc.driverId,
+                            driverNumericId = driverIds.toLong(doc.driverId),
+                            driverName = doc.driverName,
+                            amountPkr = doc.amountPkr.toInt(),
+                            method = doc.method,
+                            referenceTid = doc.referenceTid,
+                            status = doc.status,
+                            createdAt = doc.createdAt.toEpochMillis()
+                        )
+                    }
+            }
+            .handleStreamError(uid, OperationType.LIST, "wallet_topups")
+    }
+
+    fun observeAllUsers(uid: String, isAdmin: Boolean): Flow<List<UserProfileDoc>> {
+        if (uid.isBlank() || !isAdmin) return flowOf(emptyList())
+        return db.collection("users")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(UserProfileDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt.toEpochMillis() }
+            }
+            .handleStreamError(uid, OperationType.LIST, "users")
+    }
+
+    suspend fun setUserBlocked(targetUid: String, blocked: Boolean): Result<Unit> {
+        if (targetUid.isBlank()) return Result.failure(IllegalArgumentException("User ID missing"))
+        val path = "users/$targetUid"
+        return try {
+            requireUserId()
+            db.document(path).update(
+                mapOf(
+                    "blocked" to blocked,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun ensureUserAndSeeded(
         uid: String,
         displayName: String,
@@ -290,7 +353,7 @@ class FirestoreSafarRepository(
                 if (!configRef.get().await().exists()) {
                     configRef.set(
                         mapOf(
-                            "commissionPercent" to 10L,
+                            "commissionPercent" to PeshawarData.INTRACITY_COMMISSION_PERCENT.toLong(),
                             "updatedBy" to uid,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
@@ -299,20 +362,16 @@ class FirestoreSafarRepository(
                 }
             }
 
-            // Load owned driver private contacts into cache and seed starter fleet if user has none
+            // Load owned driver private contacts into cache (no hardcoded demo drivers)
             val ownedDrivers = db.collection("drivers")
                 .whereEqualTo("ownerUid", uid)
                 .get()
                 .await()
 
-            if (ownedDrivers.isEmpty) {
-                seedStarterDriversForUser(uid)
-            } else {
-                ownedDrivers.documents.forEach { doc ->
-                    runCatching {
-                        val contact = doc.reference.collection("private").document("contact").get().await()
-                        contact.getString("phone")?.let { driverPhoneCache[doc.id] = it }
-                    }
+            ownedDrivers.documents.forEach { doc ->
+                runCatching {
+                    val contact = doc.reference.collection("private").document("contact").get().await()
+                    contact.getString("phone")?.let { driverPhoneCache[doc.id] = it }
                 }
             }
 
@@ -325,69 +384,20 @@ class FirestoreSafarRepository(
         }
     }
 
-    private suspend fun seedStarterDriversForUser(uid: String) {
-        data class SeedDriver(
-            val idSuffix: String,
-            val name: String,
-            val phone: String,
-            val cat: VehicleCategory,
-            val model: String,
-            val year: Long,
-            val plate: String,
-            val rating: Double,
-            val trips: Long,
-            val wallet: Long,
-            val commPaid: Long,
-            val online: Boolean,
-            val approved: Boolean,
-            val avatar: String
-        )
-
-        val seeds = listOf(
-            SeedDriver("tariq", "Tariq Khan", "+92 301 5542198", VehicleCategory.AC_RIDE, "Toyota Corolla GLi (White)", 2021, "PEW-4821", 4.9, 412, 3250, 4800, true, true, "avatar_1"),
-            SeedDriver("bilal", "Bilal Afridi", "+92 333 9128374", VehicleCategory.COMFORT, "Honda City 1.5 Aspire (Silver)", 2022, "KPK-9024", 4.8, 289, 2480, 3150, true, true, "avatar_2"),
-            SeedDriver("salman", "Salman Bangash", "+92 302 8814490", VehicleCategory.CITY_TO_CITY, "Toyota Corolla Altis Grande", 2023, "ICT-4109", 4.9, 214, 4900, 5400, true, true, "avatar_1"),
-            SeedDriver("kamran", "Kamran Shah", "+92 315 7710922", VehicleCategory.RICKSHAW, "Sazgar CNG Auto Rickshaw", 2020, "PRK-3105", 4.7, 634, 1140, 1920, true, true, "avatar_1"),
-            SeedDriver("usman", "Usman Yousafzai", "+92 345 6623109", VehicleCategory.MOTO, "Honda CG 125 (Red)", 2022, "PMB-7742", 4.8, 528, 860, 1240, true, true, "avatar_2"),
-            SeedDriver("hamza", "Hamza Gul", "+92 300 4481023", VehicleCategory.PREMIUM_COMFORT, "Toyota Fortuner Sigma (Black)", 2024, "ICT-8840", 4.95, 198, 6400, 7100, true, true, "avatar_1"),
-            SeedDriver("asif", "Asif Mahmood", "+92 321 9034412", VehicleCategory.ECONOMY, "Suzuki Alto VXL (White)", 2023, "PEW-1169", 4.5, 67, 450, 320, false, false, "avatar_2")
-        )
-
-        val shortUid = uid.take(12).replace(Regex("[^a-zA-Z0-9]"), "")
-        seeds.forEach { s ->
-            val docId = "drv_${shortUid}_${s.idSuffix}"
-            val docRef = db.collection("drivers").document(docId)
-            docRef.set(
-                mapOf(
-                    "ownerUid" to uid,
-                    "name" to s.name,
-                    "vehicleCategory" to s.cat.id,
-                    "vehicleModel" to s.model,
-                    "vehicleYear" to s.year,
-                    "vehiclePlate" to s.plate,
-                    "rating" to s.rating,
-                    "tripsCount" to s.trips,
-                    "walletBalancePkr" to s.wallet,
-                    "totalCommissionPaidPkr" to s.commPaid,
-                    "online" to s.online,
-                    "approved" to s.approved,
-                    "blocked" to false,
-                    "avatarKey" to s.avatar,
-                    "city" to "Peshawar",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            docRef.collection("private").document("contact").set(
-                mapOf(
-                    "ownerUid" to uid,
-                    "phone" to s.phone,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            driverPhoneCache[docId] = s.phone
-        }
+    suspend fun loadDriverPrivateInfo(driverLongId: Long): DriverPrivateInfo? {
+        val docId = driverIds.toDocId(driverLongId) ?: return null
+        return runCatching {
+            val snap = db.collection("drivers").document(docId)
+                .collection("private").document("contact").get().await()
+            if (!snap.exists()) null
+            else DriverPrivateInfo(
+                phone = snap.getString("phone").orEmpty(),
+                cnicNumber = snap.getString("cnicNumber").orEmpty(),
+                licenseNumber = snap.getString("licenseNumber").orEmpty()
+            ).also {
+                if (it.phone.isNotBlank()) driverPhoneCache[docId] = it.phone
+            }
+        }.getOrNull()
     }
 
     suspend fun updateUserPreference(
@@ -535,7 +545,15 @@ class FirestoreSafarRepository(
         offeredFarePkr: Int,
         etaMinutes: Int = (2..7).random()
     ): Result<Unit> {
-        if (driver.isBlocked || !driver.isApproved) return Result.success(Unit)
+        val canBid = DriverCommissionRules.canAcceptRide(
+            isCityToCity = ride.isCityToCity,
+            walletBalancePkr = driver.walletBalancePkr,
+            freeIntracityLeft = driver.freeIntracityLeft,
+            freeCityToCityLeft = driver.freeCityToCityLeft
+        )
+        if (driver.isBlocked || !driver.isApproved || !canBid) {
+            return Result.failure(IllegalStateException("Wallet balance below Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} after free trial or account not approved"))
+        }
         val rideDocId = rideIds.toDocId(ride.id) ?: return Result.failure(IllegalArgumentException("Ride not found"))
         val driverDocId = driverIds.toDocId(driver.id) ?: return Result.failure(IllegalArgumentException("Driver not found"))
         val rideMeta = rideMetaByDoc[rideDocId] ?: return Result.failure(IllegalStateException("Ride metadata missing"))
@@ -589,29 +607,22 @@ class FirestoreSafarRepository(
         }
     }
 
-    suspend fun simulateIncomingBidsForRide(
-        ride: RideRequestEntity,
-        drivers: List<DriverEntity>
-    ): Result<Unit> {
-        val eligible = drivers.filter { it.isApproved && !it.isBlocked }
-        if (eligible.isEmpty()) return Result.success(Unit)
-        val matching = eligible.sortedByDescending { it.vehicleCategory == ride.vehicleCategory }.take(3)
-        val step = if (ride.isCityToCity) 150 else 20
-        val deltas = listOf(0, step, step * 2)
-        matching.forEachIndexed { idx, driver ->
-            val offer = (ride.offeredFarePkr + deltas.getOrElse(idx) { step }).coerceAtLeast(50)
-            submitDriverBid(ride, driver, offer, etaMinutes = 2 + idx * 2)
-        }
-        return Result.success(Unit)
-    }
-
     suspend fun acceptBid(bid: BidEntity, commissionPercent: Int): Result<Unit> {
         val bidDocId = bidIds.toDocId(bid.id) ?: return Result.failure(IllegalArgumentException("Bid not found"))
         val bidMeta = bidMetaByDoc[bidDocId] ?: return Result.failure(IllegalStateException("Bid metadata missing"))
         val path = "rides/${bidMeta.rideId}"
         return try {
             val uid = requireUserId()
-            val commission = ((bid.offeredFarePkr * commissionPercent) / 100.0).toInt().coerceAtLeast(0).toLong()
+            val rideMeta = rideMetaByDoc[bidMeta.rideId]
+            val drvMeta = driverMetaByDoc[bidMeta.driverId]
+            val effectivePct = DriverCommissionRules.commissionPercentForRide(
+                isCityToCity = rideMeta?.cityToCity ?: false,
+                freeIntracityLeft = (drvMeta?.freeIntracityLeft ?: 0L).toInt(),
+                freeCityToCityLeft = (drvMeta?.freeCityToCityLeft ?: 0L).toInt(),
+                intracityPostTrialPercent = PeshawarData.INTRACITY_COMMISSION_PERCENT,
+                cityToCityPostTrialPercent = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+            )
+            val commission = ((bid.offeredFarePkr * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val drvPhone = resolveDriverPhone(bidMeta.driverId, uid)
 
             // Mark chosen bid accepted and decline competing bids
@@ -639,6 +650,7 @@ class FirestoreSafarRepository(
                 "acceptedDriverPhone" to drvPhone?.take(24),
                 "acceptedFarePkr" to bid.offeredFarePkr.coerceIn(20, 500000).toLong(),
                 "commissionPkr" to commission,
+                "startPin" to DriverCommissionRules.generateTripStartPin(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
             db.document(path).update(rideUpdates).await()
@@ -686,14 +698,29 @@ class FirestoreSafarRepository(
         driver: DriverEntity,
         commissionPercent: Int
     ): Result<Unit> {
-        if (driver.isBlocked || !driver.isApproved) return Result.success(Unit)
+        val canAccept = DriverCommissionRules.canAcceptRide(
+            isCityToCity = ride.isCityToCity,
+            walletBalancePkr = driver.walletBalancePkr,
+            freeIntracityLeft = driver.freeIntracityLeft,
+            freeCityToCityLeft = driver.freeCityToCityLeft
+        )
+        if (driver.isBlocked || !driver.isApproved || !canAccept) {
+            return Result.failure(IllegalStateException("Wallet balance below Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} after free trial or account not approved"))
+        }
         val rideDocId = rideIds.toDocId(ride.id) ?: return Result.failure(IllegalArgumentException("Ride not found"))
         val driverDocId = driverIds.toDocId(driver.id) ?: return Result.failure(IllegalArgumentException("Driver not found"))
         val rideMeta = rideMetaByDoc[rideDocId] ?: return Result.failure(IllegalStateException("Ride metadata missing"))
         val path = "rides/$rideDocId"
         return try {
             val uid = requireUserId()
-            val commission = ((ride.offeredFarePkr * commissionPercent) / 100.0).toInt().coerceAtLeast(0).toLong()
+            val effectivePct = DriverCommissionRules.commissionPercentForRide(
+                isCityToCity = ride.isCityToCity,
+                freeIntracityLeft = driver.freeIntracityLeft,
+                freeCityToCityLeft = driver.freeCityToCityLeft,
+                intracityPostTrialPercent = PeshawarData.INTRACITY_COMMISSION_PERCENT,
+                cityToCityPostTrialPercent = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+            )
+            val commission = ((ride.offeredFarePkr * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val phone = resolveDriverPhone(driverDocId, uid) ?: driver.phone.takeIf { it.isNotBlank() }
 
             val bidRef = db.collection("bids").document()
@@ -732,6 +759,7 @@ class FirestoreSafarRepository(
                 "acceptedDriverPhone" to phone?.take(24),
                 "acceptedFarePkr" to ride.offeredFarePkr.coerceIn(20, 500000).toLong(),
                 "commissionPkr" to commission,
+                "startPin" to DriverCommissionRules.generateTripStartPin(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
             db.document(path).update(updates).await()
@@ -757,7 +785,27 @@ class FirestoreSafarRepository(
             val uid = requireUserId()
             if (newStatus == RideStatus.COMPLETED) {
                 val finalFare = (ride.acceptedFarePkr ?: ride.offeredFarePkr).coerceIn(20L, 500000L)
-                val commission = ((finalFare * commissionPercent) / 100.0).toLong().coerceAtLeast(0L)
+                val drvDocId = ride.acceptedDriverId
+                val drvMeta = drvDocId?.let { driverMetaByDoc[it] }
+                val freeIntra = (drvMeta?.freeIntracityLeft ?: 0L).toInt().coerceIn(0, PeshawarData.FREE_INTRACITY_TRIAL_RIDES)
+                val freeInter = (drvMeta?.freeCityToCityLeft ?: 0L).toInt().coerceIn(0, PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES)
+                val isFreeTrialRide = drvMeta != null && DriverCommissionRules.isFreeRide(
+                    isCityToCity = ride.cityToCity,
+                    freeIntracityLeft = freeIntra,
+                    freeCityToCityLeft = freeInter
+                )
+                val effectivePct = if (drvMeta != null) {
+                    DriverCommissionRules.commissionPercentForRide(
+                        isCityToCity = ride.cityToCity,
+                        freeIntracityLeft = freeIntra,
+                        freeCityToCityLeft = freeInter,
+                        intracityPostTrialPercent = PeshawarData.INTRACITY_COMMISSION_PERCENT,
+                        cityToCityPostTrialPercent = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+                    )
+                } else {
+                    if (ride.cityToCity) PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT else PeshawarData.INTRACITY_COMMISSION_PERCENT
+                }
+                val commission = ((finalFare * effectivePct) / 100.0).toLong().coerceAtLeast(0L)
                 db.document(path).update(
                     mapOf(
                         "status" to RideStatus.COMPLETED.name,
@@ -767,15 +815,32 @@ class FirestoreSafarRepository(
                     )
                 ).await()
 
-                val drvDocId = ride.acceptedDriverId
-                val drvMeta = drvDocId?.let { driverMetaByDoc[it] }
                 if (drvDocId != null && drvMeta != null && drvMeta.ownerUid == uid) {
-                    val netBalance = drvMeta.walletBalancePkr + finalFare - commission
+                    val newFreeIntra = if (!ride.cityToCity && freeIntra > 0) (freeIntra - 1).toLong() else freeIntra.toLong()
+                    val newFreeInter = if (ride.cityToCity && freeInter > 0) (freeInter - 1).toLong() else freeInter.toLong()
+
+                    // Free trial rides deduct Rs 0 from wallet.
+                    // Cash rides after trial debit commission only; digital rides credit fare minus commission.
+                    val newBalance = if (ride.paymentMethod == "CASH") {
+                        drvMeta.walletBalancePkr - commission
+                    } else {
+                        drvMeta.walletBalancePkr + finalFare - commission
+                    }
+                    val keepOnline = drvMeta.online && DriverCommissionRules.canGoOnline(
+                        isApproved = drvMeta.approved,
+                        isBlocked = drvMeta.blocked,
+                        walletBalancePkr = newBalance.toInt(),
+                        freeIntracityLeft = newFreeIntra.toInt(),
+                        freeCityToCityLeft = newFreeInter.toInt()
+                    )
                     db.collection("drivers").document(drvDocId).update(
                         mapOf(
                             "tripsCount" to (drvMeta.tripsCount + 1L),
-                            "walletBalancePkr" to netBalance,
+                            "walletBalancePkr" to newBalance,
                             "totalCommissionPaidPkr" to (drvMeta.totalCommissionPaidPkr + commission),
+                            "freeIntracityLeft" to newFreeIntra,
+                            "freeCityToCityLeft" to newFreeInter,
+                            "online" to keepOnline,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
@@ -791,14 +856,28 @@ class FirestoreSafarRepository(
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
+                    val commDescEn = if (isFreeTrialRide) {
+                        val rideType = if (ride.cityToCity) "City-to-City" else "Inside-City"
+                        "Free trial $rideType ride (0% commission)"
+                    } else {
+                        val rideType = if (ride.cityToCity) "City-to-City" else "Inside-City"
+                        "Platform commission ($effectivePct% • $rideType)"
+                    }
+                    val commDescUr = if (isFreeTrialRide) {
+                        val rideType = if (ride.cityToCity) "شہر سے شہر" else "اندرون شہر"
+                        "مفت ٹرائل $rideType رائیڈ (0% کمیشن)"
+                    } else {
+                        val rideType = if (ride.cityToCity) "شہر سے شہر" else "اندرون شہر"
+                        "پلیٹ فارم کمیشن ($effectivePct% • $rideType)"
+                    }
                     txCol.document().set(
                         mapOf(
                             "driverId" to drvDocId,
                             "rideId" to docId,
                             "type" to "COMMISSION_DEDUCTED",
                             "amountPkr" to -commission,
-                            "descriptionEn" to "Platform commission ($commissionPercent%)",
-                            "descriptionUr" to "پلیٹ فارم کمیشن ($commissionPercent%)",
+                            "descriptionEn" to commDescEn.take(160),
+                            "descriptionUr" to commDescUr.take(160),
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
@@ -840,10 +919,42 @@ class FirestoreSafarRepository(
         }
     }
 
+    suspend fun rateRideAsDriver(rideLongId: Long, stars: Int): Result<Unit> {
+        val docId = rideIds.toDocId(rideLongId) ?: return Result.failure(IllegalArgumentException("Ride not found"))
+        val path = "rides/$docId"
+        return try {
+            requireUserId()
+            db.document(path).update(
+                mapOf(
+                    "driverRating" to stars.coerceIn(1, 5).toLong(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun toggleDriverOnline(driverLongId: Long, online: Boolean): Result<Unit> {
         val docId = driverIds.toDocId(driverLongId) ?: return Result.failure(IllegalArgumentException("Driver not found"))
         val meta = driverMetaByDoc[docId]
-        val safeOnline = if (meta == null || meta.blocked || !meta.approved) false else online
+        val safeOnline = if (meta == null) {
+            false
+        } else if (online) {
+            DriverCommissionRules.canGoOnline(
+                isApproved = meta.approved,
+                isBlocked = meta.blocked,
+                walletBalancePkr = meta.walletBalancePkr.toInt(),
+                freeIntracityLeft = meta.freeIntracityLeft.toInt(),
+                freeCityToCityLeft = meta.freeCityToCityLeft.toInt()
+            )
+        } else {
+            false
+        }
         val path = "drivers/$docId"
         return try {
             requireUserId()
@@ -859,33 +970,84 @@ class FirestoreSafarRepository(
         }
     }
 
-    suspend fun topUpDriverWallet(
+    suspend fun submitTopUpRequest(
         driverLongId: Long,
         amountPkr: Int,
-        methodLabel: String
+        method: String,
+        referenceTid: String
     ): Result<Unit> {
         val docId = driverIds.toDocId(driverLongId) ?: return Result.failure(IllegalArgumentException("Driver not found"))
         val meta = driverMetaByDoc[docId] ?: return Result.failure(IllegalStateException("Driver metadata missing"))
-        val path = "drivers/$docId"
+        val cleanTid = referenceTid.trim().take(40)
+        if (cleanTid.length < 4) return Result.failure(IllegalArgumentException("Enter a valid Transaction ID (min 4 characters)"))
+        val safeMethod = if (method.equals("JAZZCASH", ignoreCase = true)) "JAZZCASH" else "EASYPAISA"
+        val safeAmount = amountPkr.coerceIn(100, 100000).toLong()
+        var path = "wallet_topups"
         return try {
             val uid = requireUserId()
-            val safeAmount = amountPkr.coerceIn(100, 500000).toLong()
-            db.document(path).update(
+            val ref = db.collection("wallet_topups").document()
+            path = ref.path
+            ref.set(
                 mapOf(
-                    "walletBalancePkr" to (meta.walletBalancePkr + safeAmount),
+                    "driverUid" to uid,
+                    "driverId" to docId,
+                    "driverName" to meta.name.take(80),
+                    "amountPkr" to safeAmount,
+                    "method" to safeMethod,
+                    "referenceTid" to cleanTid,
+                    "status" to "PENDING",
+                    "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            db.collection("users").document(uid).collection("wallet_transactions").document().set(
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reviewTopUpRequest(
+        request: WalletTopUpRequest,
+        approve: Boolean
+    ): Result<Unit> {
+        val path = "wallet_topups/${request.docId}"
+        return try {
+            val adminUid = requireUserId()
+            val newStatus = if (approve) "APPROVED" else "REJECTED"
+            db.document(path).update(
                 mapOf(
-                    "driverId" to docId,
-                    "type" to "TOP_UP",
-                    "amountPkr" to safeAmount,
-                    "descriptionEn" to "$methodLabel wallet top-up".take(160),
-                    "descriptionUr" to "$methodLabel والیٹ ٹاپ اپ".take(160),
-                    "createdAt" to FieldValue.serverTimestamp()
+                    "status" to newStatus,
+                    "reviewedBy" to adminUid,
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            if (approve) {
+                val drvRef = db.collection("drivers").document(request.driverDocId)
+                val drvSnap = drvRef.get().await()
+                val currentBal = drvSnap.getLong("walletBalancePkr") ?: 0L
+                val amountLong = request.amountPkr.toLong().coerceIn(100L, 100000L)
+                drvRef.update(
+                    mapOf(
+                        "walletBalancePkr" to (currentBal + amountLong),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                val methodLabel = if (request.method == "JAZZCASH") "JazzCash" else "Easypaisa"
+                db.collection("users").document(request.driverUid)
+                    .collection("wallet_transactions").document().set(
+                        mapOf(
+                            "driverId" to request.driverDocId,
+                            "type" to "TOP_UP",
+                            "amountPkr" to amountLong,
+                            "descriptionEn" to "$methodLabel top-up (TID: ${request.referenceTid})".take(160),
+                            "descriptionUr" to "$methodLabel ٹاپ اپ (${request.referenceTid})".take(160),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -910,6 +1072,15 @@ class FirestoreSafarRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (blocked || !approved) updates["online"] = false
+            if (approved && !blocked) {
+                val snap = db.document(path).get().await()
+                if (!snap.contains("freeIntracityLeft")) {
+                    updates["freeIntracityLeft"] = PeshawarData.FREE_INTRACITY_TRIAL_RIDES.toLong()
+                }
+                if (!snap.contains("freeCityToCityLeft")) {
+                    updates["freeCityToCityLeft"] = PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES.toLong()
+                }
+            }
             db.document(path).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -963,7 +1134,10 @@ class FirestoreSafarRepository(
         category: VehicleCategory,
         model: String,
         year: Int,
-        plate: String
+        plate: String,
+        cnicNumber: String = "",
+        licenseNumber: String = "",
+        autoApproveForAdmin: Boolean = false
     ): Result<Unit> {
         var path = "drivers"
         return try {
@@ -971,7 +1145,9 @@ class FirestoreSafarRepository(
             val docRef = db.collection("drivers").document()
             path = docRef.path
             val cleanName = name.trim().take(80)
-            val cleanPhone = (if (phone.trim().startsWith("+92")) phone.trim() else "+92 ${phone.trim()}").take(24)
+            val cleanPhone = formatPkPhone(phone).ifBlank { "+92 300 0000000" }.take(24)
+            val cleanCnic = cnicNumber.trim().take(30)
+            val cleanLicense = licenseNumber.trim().take(30)
             docRef.set(
                 mapOf(
                     "ownerUid" to uid,
@@ -982,25 +1158,28 @@ class FirestoreSafarRepository(
                     "vehiclePlate" to plate.trim().uppercase().take(24),
                     "rating" to 5.0,
                     "tripsCount" to 0L,
-                    "walletBalancePkr" to 1000L,
+                    "walletBalancePkr" to 0L,
                     "totalCommissionPaidPkr" to 0L,
-                    "online" to true,
-                    "approved" to true,
+                    "online" to false,
+                    "approved" to autoApproveForAdmin,
                     "blocked" to false,
                     "avatarKey" to if ((cleanName.length % 2) == 0) "avatar_2" else "avatar_1",
                     "city" to "Peshawar",
+                    "freeIntracityLeft" to PeshawarData.FREE_INTRACITY_TRIAL_RIDES.toLong(),
+                    "freeCityToCityLeft" to PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES.toLong(),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            docRef.collection("private").document("contact").set(
-                mapOf(
-                    "ownerUid" to uid,
-                    "phone" to cleanPhone,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val contactPayload = mapOf<String, Any?>(
+                "ownerUid" to uid,
+                "phone" to cleanPhone,
+                "cnicNumber" to cleanCnic.takeIf { it.isNotEmpty() },
+                "licenseNumber" to cleanLicense.takeIf { it.isNotEmpty() },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.collection("private").document("contact").set(contactPayload).await()
             driverPhoneCache[docRef.id] = cleanPhone
             Result.success(Unit)
         } catch (e: CancellationException) {

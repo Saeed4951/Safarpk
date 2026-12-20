@@ -8,8 +8,13 @@ import com.example.data.db.DriverEntity
 import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.db.WalletTransactionEntity
+import com.example.data.firebase.DriverPrivateInfo
 import com.example.data.firebase.FirestoreSafarRepository
+import com.example.data.firebase.UserProfileDoc
+import com.example.data.firebase.WalletTopUpRequest
 import com.example.data.firebase.extractRootFirestoreError
+import com.example.data.maps.OsrmRouteResult
+import com.example.data.maps.OsrmRoutingClient
 import com.example.localization.AppStrings
 import com.example.localization.EnglishStrings
 import com.example.localization.UrduStrings
@@ -20,6 +25,8 @@ import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.RideStatus
 import com.example.model.VehicleCategory
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,10 +47,13 @@ data class BookingDraft(
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     val note: String = "",
     val promoCode: String = "",
-    val discountPkr: Int = 0
+    val discountPkr: Int = 0,
+    val liveRoute: OsrmRouteResult? = null,
+    val isLoadingRoute: Boolean = false
 ) {
     val distanceKm: Double
-        get() = if (isCityToCity) cityRoute.distanceKm else PeshawarData.distanceBetween(pickup, dropoff)
+        get() = if (isCityToCity) cityRoute.distanceKm
+        else liveRoute?.distanceKm ?: PeshawarData.distanceBetween(pickup, dropoff)
 
     val recommendedFarePkr: Int
         get() = selectedCategory.estimateFare(distanceKm)
@@ -68,6 +78,7 @@ data class SessionState(
     val userName: String = "SafarPK User",
     val currentRole: AppRole = AppRole.PASSENGER,
     val activeDriverId: Long = 1L,
+    val isAdmin: Boolean = false,
     val toastMessage: String? = null
 )
 
@@ -86,7 +97,8 @@ class SafarViewModel(
             isLoggedIn = true,
             phoneNumber = initialPhone,
             userName = displayName.ifBlank { "SafarPK User" },
-            currentRole = initialRole
+            currentRole = initialRole,
+            isAdmin = isAdmin
         )
     )
     val session: StateFlow<SessionState> = _session.asStateFlow()
@@ -96,6 +108,8 @@ class SafarViewModel(
 
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
+    private var routeFetchJob: Job? = null
 
     val config: StateFlow<AppConfigEntity> = repository.observeConfig(currentUserId)
         .catch { error ->
@@ -177,8 +191,45 @@ class SafarViewModel(
             initialValue = emptyList()
         )
 
+    val topUpRequests: StateFlow<List<WalletTopUpRequest>> = repository.observeTopUpRequests(currentUserId, isAdmin)
+        .catch { error ->
+            val root = extractRootFirestoreError(error)
+            _syncError.value = root.localizedMessage
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+
+    val isCurrentUserBlocked: StateFlow<Boolean> = repository.observeUserProfile(currentUserId)
+        .map { it?.blocked ?: false }
+        .catch { emit(false) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = false
+        )
+
+    val allUsers: StateFlow<List<UserProfileDoc>> = repository.observeAllUsers(currentUserId, isAdmin)
+        .catch { error ->
+            val root = extractRootFirestoreError(error)
+            _syncError.value = root.localizedMessage
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+
+    suspend fun loadDriverPrivateInfo(driverId: Long): DriverPrivateInfo? =
+        repository.loadDriverPrivateInfo(driverId)
+
     init {
         _draft.update { it.copy(offeredFarePkr = it.recommendedFarePkr) }
+        refreshLiveRoadRoute()
         viewModelScope.launch {
             repository.ensureUserAndSeeded(
                 uid = currentUserId,
@@ -203,6 +254,36 @@ class SafarViewModel(
             drivers.collect { list ->
                 if (list.isNotEmpty() && list.none { it.id == _session.value.activeDriverId }) {
                     _session.update { it.copy(activeDriverId = list.first().id) }
+                }
+            }
+        }
+    }
+
+    private fun refreshLiveRoadRoute() {
+        val current = _draft.value
+        if (current.isCityToCity) {
+            routeFetchJob?.cancel()
+            _draft.update { it.copy(isLoadingRoute = false) }
+            return
+        }
+        val pickup = current.pickup
+        val dropoff = current.dropoff
+        routeFetchJob?.cancel()
+        val fallback = OsrmRoutingClient.estimateFallbackRoute(pickup, dropoff)
+        _draft.update { draft ->
+            val updated = draft.copy(liveRoute = fallback, isLoadingRoute = pickup.id != dropoff.id)
+            updated.copy(offeredFarePkr = updated.recommendedFarePkr)
+        }
+        if (pickup.id == dropoff.id) return
+        routeFetchJob = viewModelScope.launch {
+            delay(300L) // Debounce rapid taps/GPS jitter on weak 3G/4G
+            val result = OsrmRoutingClient.fetchRoute(pickup, dropoff)
+            _draft.update { draft ->
+                if (!draft.isCityToCity && draft.pickup.id == pickup.id && draft.dropoff.id == dropoff.id) {
+                    val updated = draft.copy(liveRoute = result, isLoadingRoute = false)
+                    updated.copy(offeredFarePkr = updated.recommendedFarePkr)
+                } else {
+                    draft
                 }
             }
         }
@@ -265,6 +346,7 @@ class SafarViewModel(
             val updated = current.copy(isCityToCity = enabled, selectedCategory = nextCat)
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
+        if (!enabled) refreshLiveRoadRoute()
     }
 
     fun setPickup(loc: PeshawarLocation) {
@@ -272,6 +354,7 @@ class SafarViewModel(
             val updated = current.copy(pickup = loc)
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
+        refreshLiveRoadRoute()
     }
 
     fun setDropoff(loc: PeshawarLocation) {
@@ -279,6 +362,7 @@ class SafarViewModel(
             val updated = current.copy(dropoff = loc)
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
+        refreshLiveRoadRoute()
     }
 
     fun swapLocations() {
@@ -297,6 +381,7 @@ class SafarViewModel(
                 current.copy(pickup = current.dropoff, dropoff = current.pickup)
             }
         }
+        if (!_draft.value.isCityToCity) refreshLiveRoadRoute()
     }
 
     fun setCityRoute(route: CityRoute) {
@@ -425,6 +510,14 @@ class SafarViewModel(
         val s = _session.value
         val isUr = config.value.activeLanguage == "ur"
 
+        if (isCurrentUserBlocked.value) {
+            showToast(
+                if (isUr) "آپ کا اکاؤنٹ ایڈمن نے معطل کر دیا ہے۔ بکنگ ممکن نہیں۔"
+                else "Your account is suspended by Admin and cannot place bookings."
+            )
+            return
+        }
+
         if (!d.isCityToCity && d.pickup.id == d.dropoff.id) {
             showToast(
                 if (isUr) "پک اپ اور منزل الگ الگ منتخب کریں"
@@ -477,19 +570,6 @@ class SafarViewModel(
         }
     }
 
-    fun simulateDriverBids(ride: RideRequestEntity) {
-        val isUr = config.value.activeLanguage == "ur"
-        viewModelScope.launch {
-            repository.simulateIncomingBidsForRide(ride, drivers.value)
-                .onSuccess {
-                    showToast(if (isUr) "قریبی ڈرائیوروں کی آفرز آگئی ہیں" else "Nearby driver offers received!")
-                }
-                .onFailure {
-                    showToast(if (isUr) "آفرز حاصل کرنے میں مسئلہ آیا" else "Could not fetch offers.")
-                }
-        }
-    }
-
     fun acceptBid(bid: BidEntity) {
         val isUr = config.value.activeLanguage == "ur"
         val comm = config.value.commissionPercent
@@ -529,8 +609,8 @@ class SafarViewModel(
                 .onSuccess {
                     if (status == RideStatus.COMPLETED) {
                         showToast(
-                            if (isUr) "سفر مکمل! والیٹ اور کمیشن اپ ڈیٹ ہو گیا۔"
-                            else "Trip completed! Wallet & commission updated."
+                            if (isUr) "سفر مکمل! مفت ٹرائل یا والیٹ کمیشن اپ ڈیٹ ہو گیا۔"
+                            else "Trip completed! Free trial / wallet updated."
                         )
                     }
                 }
@@ -553,6 +633,19 @@ class SafarViewModel(
         }
     }
 
+    fun rateCompletedRideAsDriver(rideId: Long, stars: Int) {
+        val isUr = config.value.activeLanguage == "ur"
+        viewModelScope.launch {
+            repository.rateRideAsDriver(rideId, stars)
+                .onSuccess {
+                    showToast(if (isUr) "مسافر کو ریٹ کرنے کا شکریہ!" else "Thanks for rating your passenger!")
+                }
+                .onFailure {
+                    showToast(if (isUr) "ریٹنگ محفوظ نہیں ہو سکی" else "Could not save passenger rating.")
+                }
+        }
+    }
+
     // Driver Actions
     fun toggleDriverOnline(driver: DriverEntity, online: Boolean) {
         val isUr = config.value.activeLanguage == "ur"
@@ -565,12 +658,39 @@ class SafarViewModel(
                 showToast(if (isUr) "ایڈمن کی منظوری باقی ہے" else "Awaiting Admin approval")
                 return@launch
             }
+            if (!com.example.model.DriverCommissionRules.canGoOnline(
+                    isApproved = driver.isApproved,
+                    isBlocked = driver.isBlocked,
+                    walletBalancePkr = driver.walletBalancePkr,
+                    freeIntracityLeft = driver.freeIntracityLeft,
+                    freeCityToCityLeft = driver.freeCityToCityLeft
+                ) && online
+            ) {
+                showToast(
+                    if (isUr) "مفت ٹرائل ختم! آن لائن ہونے کے لیے کم از کم Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} بیلنس ضروری ہے"
+                    else "Free trial used! Minimum Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} balance required to go Online"
+                )
+                return@launch
+            }
             repository.toggleDriverOnline(driver.id, online)
         }
     }
 
     fun driverAcceptOfferedFare(ride: RideRequestEntity, driver: DriverEntity) {
         val isUr = config.value.activeLanguage == "ur"
+        val canAccept = com.example.model.DriverCommissionRules.canAcceptRide(
+            isCityToCity = ride.isCityToCity,
+            walletBalancePkr = driver.walletBalancePkr,
+            freeIntracityLeft = driver.freeIntracityLeft,
+            freeCityToCityLeft = driver.freeCityToCityLeft
+        )
+        if (!canAccept) {
+            showToast(
+                if (isUr) "اس قسم کی مفت رائیڈز ختم! کم از کم Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} ٹاپ اپ کروائیں"
+                else "Free trial used for this ride type. Top up at least Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR}."
+            )
+            return
+        }
         val comm = config.value.commissionPercent
         viewModelScope.launch {
             repository.driverAcceptOfferedFareDirectly(ride, driver, comm)
@@ -585,6 +705,19 @@ class SafarViewModel(
 
     fun driverSendCounterOffer(ride: RideRequestEntity, driver: DriverEntity, farePkr: Int) {
         val isUr = config.value.activeLanguage == "ur"
+        val canBid = com.example.model.DriverCommissionRules.canAcceptRide(
+            isCityToCity = ride.isCityToCity,
+            walletBalancePkr = driver.walletBalancePkr,
+            freeIntracityLeft = driver.freeIntracityLeft,
+            freeCityToCityLeft = driver.freeCityToCityLeft
+        )
+        if (!canBid) {
+            showToast(
+                if (isUr) "اس قسم کی مفت رائیڈز ختم! کم از کم Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} ٹاپ اپ کروائیں"
+                else "Free trial used for this ride type. Top up at least Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR}."
+            )
+            return
+        }
         viewModelScope.launch {
             repository.submitDriverBid(ride, driver, farePkr)
                 .onSuccess {
@@ -596,15 +729,41 @@ class SafarViewModel(
         }
     }
 
-    fun topUpWallet(driverId: Long, amountPkr: Int, methodLabel: String) {
+    fun submitTopUpRequest(driverId: Long, amountPkr: Int, method: String, referenceTid: String) {
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
-            repository.topUpDriverWallet(driverId, amountPkr, methodLabel)
+            repository.submitTopUpRequest(driverId, amountPkr, method, referenceTid)
                 .onSuccess {
-                    showToast(if (isUr) "روپے $amountPkr والیٹ میں شامل ہو گئے" else "Rs $amountPkr added to wallet")
+                    showToast(
+                        if (isUr) "Rs $amountPkr ٹاپ اپ درخواست ایڈمن کو بھیج دی گئی"
+                        else "Top-up request for Rs $amountPkr sent for Admin approval"
+                    )
+                }
+                .onFailure { err ->
+                    showToast(
+                        err.localizedMessage ?: if (isUr) "ٹاپ اپ درخواست ناکام رہی" else "Could not submit top-up request."
+                    )
+                }
+        }
+    }
+
+    fun reviewTopUpRequest(request: WalletTopUpRequest, approve: Boolean) {
+        val isUr = config.value.activeLanguage == "ur"
+        viewModelScope.launch {
+            repository.reviewTopUpRequest(request, approve)
+                .onSuccess {
+                    showToast(
+                        if (approve) {
+                            if (isUr) "${request.driverName} کے والیٹ میں Rs ${request.amountPkr} شامل کر دیے گئے"
+                            else "Approved Rs ${request.amountPkr} for ${request.driverName}"
+                        } else {
+                            if (isUr) "ٹاپ اپ درخواست مسترد کر دی گئی"
+                            else "Top-up request rejected"
+                        }
+                    )
                 }
                 .onFailure {
-                    showToast(if (isUr) "والیٹ ٹاپ اپ ناکام رہا" else "Could not top up wallet.")
+                    showToast(if (isUr) "کارروائی مکمل نہیں ہو سکی" else "Could not review top-up request.")
                 }
         }
     }
@@ -659,6 +818,31 @@ class SafarViewModel(
         }
     }
 
+    fun toggleBlockUser(user: UserProfileDoc) {
+        val isUr = config.value.activeLanguage == "ur"
+        val targetUid = user.id.ifBlank { user.userId }
+        if (targetUid == currentUserId) {
+            showToast(if (isUr) "آپ اپنا اکاؤنٹ بلاک نہیں کر سکتے" else "Cannot suspend your own Admin account")
+            return
+        }
+        viewModelScope.launch {
+            val nextBlocked = !user.blocked
+            repository.setUserBlocked(targetUid, nextBlocked)
+                .onSuccess {
+                    showToast(
+                        if (nextBlocked) {
+                            if (isUr) "${user.displayName} معطل ہو گیا" else "${user.displayName} suspended"
+                        } else {
+                            if (isUr) "${user.displayName} بحال ہو گیا" else "${user.displayName} restored"
+                        }
+                    )
+                }
+                .onFailure {
+                    showToast(if (isUr) "صارف کا اسٹیٹس تبدیل نہیں ہو سکا" else "Could not update user status.")
+                }
+        }
+    }
+
     fun sendRideMessage(rideId: Long, senderRole: String, senderName: String, text: String) {
         viewModelScope.launch {
             repository.sendRideMessage(rideId, senderRole, senderName, text)
@@ -671,19 +855,38 @@ class SafarViewModel(
         category: VehicleCategory,
         model: String,
         year: Int,
-        plate: String
+        plate: String,
+        cnicNumber: String = "",
+        licenseNumber: String = "",
+        autoApproveIfAdmin: Boolean = false
     ) {
         val isUr = config.value.activeLanguage == "ur"
+        val approveNow = isAdmin && autoApproveIfAdmin
         viewModelScope.launch {
-            repository.registerNewDriver(name, phone, category, model, year, plate)
+            repository.registerNewDriver(
+                name = name,
+                phone = phone,
+                category = category,
+                model = model,
+                year = year,
+                plate = plate,
+                cnicNumber = cnicNumber,
+                licenseNumber = licenseNumber,
+                autoApproveForAdmin = approveNow
+            )
                 .onSuccess {
                     showToast(
-                        if (isUr) "نیا ڈرائیور ${name.trim()} شامل کر دیا گیا!"
-                        else "Driver ${name.trim()} added & approved!"
+                        if (approveNow) {
+                            if (isUr) "نیا ڈرائیور ${name.trim()} شامل اور منظور کر دیا گیا!"
+                            else "Driver ${name.trim()} added & approved!"
+                        } else {
+                            if (isUr) "درخواست جمع ہو گئی! ایڈمن کی منظوری کے بعد آپ آن لائن ہو سکیں گے۔"
+                            else "Application submitted! Waiting for Admin approval."
+                        }
                     )
                 }
                 .onFailure {
-                    showToast(if (isUr) "ڈرائیور شامل نہیں ہو سکا" else "Could not add driver.")
+                    showToast(if (isUr) "درخواست جمع نہیں ہو سکی" else "Could not submit driver registration.")
                 }
         }
     }

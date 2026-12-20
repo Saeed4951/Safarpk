@@ -103,6 +103,34 @@ fun openPhoneDialer(context: Context, phone: String): Boolean {
     }.getOrDefault(false)
 }
 
+fun shareLiveTripText(context: Context, subject: String, text: String): Boolean {
+    if (text.isBlank()) return false
+    return runCatching {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val chooser = Intent.createChooser(sendIntent, subject).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+        true
+    }.getOrDefault(false)
+}
+
+fun openWhatsAppWithText(context: Context, text: String): Boolean {
+    if (text.isBlank()) return false
+    val encoded = Uri.encode(text)
+    val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=$encoded")).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching {
+        context.startActivity(waIntent)
+        true
+    }.getOrDefault(false)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DriverProfileBottomSheet(

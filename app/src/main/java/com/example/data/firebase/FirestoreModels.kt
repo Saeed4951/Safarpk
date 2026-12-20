@@ -23,6 +23,7 @@ data class UserProfileDoc(
     val activeRole: String = "PASSENGER",
     val activeLanguage: String = "en",
     val darkMode: Boolean = false,
+    val blocked: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -31,7 +32,7 @@ data class UserProfileDoc(
 @IgnoreExtraProperties
 data class AppConfigDoc(
     @DocumentId val id: String = "",
-    val commissionPercent: Long = 10L,
+    val commissionPercent: Long = 8L,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -56,6 +57,8 @@ data class DriverDoc(
     val blocked: Boolean = false,
     val avatarKey: String = "avatar_1",
     val city: String = "Peshawar",
+    val freeIntracityLeft: Long = 10L,
+    val freeCityToCityLeft: Long = 3L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -66,8 +69,45 @@ data class DriverContactDoc(
     @DocumentId val id: String = "",
     val ownerUid: String = "",
     val phone: String = "",
+    val cnicNumber: String = "",
+    val licenseNumber: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class WalletTopUpDoc(
+    @DocumentId val id: String = "",
+    val driverUid: String = "",
+    val driverId: String = "",
+    val driverName: String = "",
+    val amountPkr: Long = 0L,
+    val method: String = "EASYPAISA",
+    val referenceTid: String = "",
+    val status: String = "PENDING",
+    val reviewedBy: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class WalletTopUpRequest(
+    val docId: String,
+    val driverUid: String,
+    val driverDocId: String,
+    val driverNumericId: Long,
+    val driverName: String,
+    val amountPkr: Int,
+    val method: String,
+    val referenceTid: String,
+    val status: String,
+    val createdAt: Long
+)
+
+data class DriverPrivateInfo(
+    val phone: String = "",
+    val cnicNumber: String = "",
+    val licenseNumber: String = ""
 )
 
 @Keep
@@ -101,6 +141,8 @@ data class RideDoc(
     val paymentMethod: String = "CASH",
     val note: String = "",
     val passengerRating: Long = 0L,
+    val driverRating: Long = 0L,
+    val startPin: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -163,7 +205,7 @@ fun Timestamp?.toEpochMillis(): Long = this?.toDate()?.time ?: System.currentTim
 fun toAppConfigEntity(user: UserProfileDoc?, globalConfig: AppConfigDoc?): AppConfigEntity =
     AppConfigEntity(
         id = 1,
-        commissionPercent = (globalConfig?.commissionPercent ?: 10L).toInt().coerceIn(1, 35),
+        commissionPercent = (globalConfig?.commissionPercent ?: 8L).toInt().coerceIn(1, 35),
         activeLanguage = user?.activeLanguage?.takeIf { it == "ur" || it == "en" } ?: "en",
         isDarkMode = user?.darkMode ?: false
     )
@@ -184,7 +226,9 @@ fun DriverDoc.toEntity(numericId: Long, phone: String): DriverEntity = DriverEnt
     isApproved = approved,
     isBlocked = blocked,
     avatarKey = avatarKey,
-    city = city
+    city = city,
+    freeIntracityLeft = freeIntracityLeft.toInt().coerceIn(0, 10),
+    freeCityToCityLeft = freeCityToCityLeft.toInt().coerceIn(0, 3)
 )
 
 fun RideDoc.toEntity(numericId: Long, driverNumericId: Long?): RideRequestEntity = RideRequestEntity(
@@ -214,6 +258,8 @@ fun RideDoc.toEntity(numericId: Long, driverNumericId: Long?): RideRequestEntity
     paymentMethod = paymentMethod,
     note = note,
     passengerRating = passengerRating.toInt(),
+    driverRating = driverRating.toInt(),
+    startPin = startPin,
     createdAt = createdAt.toEpochMillis()
 )
 

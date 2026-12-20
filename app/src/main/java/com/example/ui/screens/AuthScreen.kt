@@ -71,6 +71,8 @@ import com.example.R
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.localization.AppStrings
 import com.example.model.AppRole
+import com.example.model.formatPkPhone
+import com.example.model.normalizePkPhoneLocal
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
@@ -261,8 +263,8 @@ fun AuthScreen(
                 // Optional Pakistani phone number saved to user's Firestore profile after Google Sign-In
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = {
-                        phone = it.take(13)
+                    onValueChange = { raw ->
+                        phone = normalizePkPhoneLocal(raw)
                         errorMsg = null
                     },
                     label = {
@@ -350,10 +352,7 @@ fun AuthScreen(
                             scope = scope,
                             onAuthSuccess = {
                                 isLoading = false
-                                val formatted = phone.trim().let {
-                                    if (it.isEmpty()) ""
-                                    else if (it.startsWith("+92")) it else "+92 $it"
-                                }
+                                val formatted = formatPkPhone(phone)
                                 onAuthenticated(formatted, selectedRole)
                             },
                             onAuthError = { msg ->

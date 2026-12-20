@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -36,7 +37,9 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,17 +52,21 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.db.BidEntity
@@ -77,16 +85,20 @@ import com.example.data.db.DriverEntity
 import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.db.WalletTransactionEntity
+import com.example.data.firebase.WalletTopUpRequest
 import com.example.localization.AppStrings
+import com.example.model.PeshawarData
 import com.example.model.RideStatus
 import com.example.model.VehicleCategory
 import com.example.ui.components.DriverAvatar
 import com.example.ui.components.RatingChip
 import com.example.ui.components.RideChatBottomSheet
+import com.example.ui.components.VehicleCategoryIconBadge
 import com.example.ui.components.VehicleIllustration
 import com.example.ui.components.WhatsAppGreen
 import com.example.ui.components.openPhoneDialer
 import com.example.ui.components.openWhatsAppChat
+import com.example.ui.util.RideAlertHelper
 import com.example.ui.theme.SafarAmber
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
@@ -108,6 +120,9 @@ fun DriverScreen(
     allBids: List<BidEntity>,
     allMessages: List<RideMessageEntity>,
     transactions: List<WalletTransactionEntity>,
+    topUpRequests: List<WalletTopUpRequest>,
+    defaultUserName: String,
+    defaultUserPhone: String,
     commissionPercent: Int,
     activeTab: Int, // 0 = Requests, 1 = Wallet
     onSelectDriver: (Long) -> Unit,
@@ -115,21 +130,72 @@ fun DriverScreen(
     onAcceptOfferedFare: (RideRequestEntity, DriverEntity) -> Unit,
     onSendCounterOffer: (RideRequestEntity, DriverEntity, Int) -> Unit,
     onAdvanceRide: (Long, RideStatus) -> Unit,
-    onTopUpWallet: (Long, Int, String) -> Unit,
+    onRatePassenger: (Long, Int) -> Unit = { _, _ -> },
+    onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String) -> Unit,
+    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String) -> Unit,
     onSendMessage: (Long, DriverEntity, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var showRegisterSheet by remember { mutableStateOf(false) }
+
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
-    if (activeDriver == null) return
+    if (activeDriver == null) {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                DriverOnboardingCard(
+                    strings = strings,
+                    defaultName = defaultUserName,
+                    defaultPhone = defaultUserPhone,
+                    onSubmit = onRegisterDriver
+                )
+            }
+        }
+        return
+    }
 
     var counterRide by remember { mutableStateOf<RideRequestEntity?>(null) }
     var counterAmount by remember { mutableIntStateOf(0) }
     var showTopUpSheet by remember { mutableStateOf(false) }
     var chatRide by remember { mutableStateOf<RideRequestEntity?>(null) }
     var requestFilter by remember { mutableStateOf("ALL") } // "ALL", "MY_VEHICLE", "INTERCITY"
+    var dismissedRatingRideIds by remember { mutableStateOf(setOf<Long>()) }
+
+    val hasAnyFreeTrial = com.example.model.DriverCommissionRules.hasAnyFreeTrial(
+        activeDriver.freeIntracityLeft,
+        activeDriver.freeCityToCityLeft
+    )
+    val isLowWallet = activeDriver.walletBalancePkr < PeshawarData.MIN_DRIVER_WALLET_PKR && !hasAnyFreeTrial
+    val canReceiveRides = activeDriver.isApproved && !activeDriver.isBlocked && !isLowWallet
+
+    // Sound alert when a NEW matching OPEN ride arrives while driver is online and eligible
+    val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
+    val matchingOpenRideIds = remember(openRides, activeDriver.vehicleCategory) {
+        openRides.filter { it.vehicleCategory == activeDriver.vehicleCategory }.map { it.id }
+    }
+    LaunchedEffect(matchingOpenRideIds, canReceiveRides, activeDriver.isOnline) {
+        if (seenRideIds.isEmpty() && matchingOpenRideIds.isNotEmpty()) {
+            seenRideIds.addAll(matchingOpenRideIds)
+            return@LaunchedEffect
+        }
+        val brandNew = matchingOpenRideIds.filter { it !in seenRideIds }
+        if (brandNew.isNotEmpty()) {
+            seenRideIds.addAll(brandNew)
+            if (activeDriver.isOnline && canReceiveRides) {
+                RideAlertHelper.playNewRideAlert(context)
+            }
+        }
+    }
 
     val myTransactions = remember(transactions, activeDriver.id) {
         transactions.filter { it.driverId == activeDriver.id }
+    }
+    val myTopUps = remember(topUpRequests, activeDriver.id) {
+        topUpRequests.filter { it.driverNumericId == activeDriver.id }
     }
 
     if (activeTab == 1) {
@@ -138,6 +204,7 @@ fun DriverScreen(
             driver = activeDriver,
             commissionPercent = commissionPercent,
             transactions = myTransactions,
+            topUpRequests = myTopUps,
             onOpenTopUp = { showTopUpSheet = true },
             modifier = modifier
         )
@@ -212,6 +279,29 @@ fun DriverScreen(
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                                .clickable { showRegisterSheet = true }
+                                .testTag("driver_register_another_button"),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = if (strings.isUrdu) "نئی گاڑی" else "Register",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
                             }
                         }
                     }
@@ -325,6 +415,72 @@ fun DriverScreen(
                             }
                         }
 
+                        Spacer(Modifier.height(10.dp))
+                        // Motivating Free Launch Trial Counter Banner
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (hasAnyFreeTrial) SafarLime.copy(alpha = 0.22f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    1.dp,
+                                    if (hasAnyFreeTrial) SafarLime else MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .testTag("driver_free_trial_banner")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (hasAnyFreeTrial) {
+                                        if (strings.isUrdu) {
+                                            "مفت ٹرائل باقی: ${activeDriver.freeIntracityLeft} اندرون شہر | ${activeDriver.freeCityToCityLeft} شہر سے شہر"
+                                        } else {
+                                            "Free Trial Remaining: ${activeDriver.freeIntracityLeft} Inside-City | ${activeDriver.freeCityToCityLeft} City-to-City"
+                                        }
+                                    } else {
+                                        if (strings.isUrdu) {
+                                            "کمیشن ریٹس: ${PeshawarData.INTRACITY_COMMISSION_PERCENT}% اندرون شہر | ${PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT}% شہر سے شہر"
+                                        } else {
+                                            "Standard Rates: ${PeshawarData.INTRACITY_COMMISSION_PERCENT}% Inside-City | ${PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT}% City-to-City"
+                                        }
+                                    },
+                                    color = if (activeDriver.isOnline && !activeDriver.isBlocked) {
+                                        if (hasAnyFreeTrial) SafarLime else Color.White
+                                    } else {
+                                        if (hasAnyFreeTrial) SafarEmerald else MaterialTheme.colorScheme.onSurface
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = if (hasAnyFreeTrial) {
+                                        if (strings.isUrdu) {
+                                            "ٹرائل کے دوران 0% کمیشن • بعد میں 8% اندرون شہر / 4% شہر سے شہر"
+                                        } else {
+                                            "0% commission during trial (even at Rs 0 wallet) • Then 8% City / 4% Intercity"
+                                        }
+                                    } else {
+                                        if (strings.isUrdu) {
+                                            "مفت ٹرائل مکمل • نئی رائیڈز کے لیے کم از کم Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} بیلنس ضروری ہے"
+                                        } else {
+                                            "Trial complete • Keep Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR}+ wallet balance for new rides"
+                                        }
+                                    },
+                                    color = if (activeDriver.isOnline && !activeDriver.isBlocked) {
+                                        Color.White.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
                         if (activeDriver.isBlocked) {
                             Spacer(Modifier.height(10.dp))
                             AlertBanner(
@@ -341,6 +497,31 @@ fun DriverScreen(
                                 containerColor = SafarAmber.copy(alpha = 0.18f),
                                 contentColor = Color(0xFF92400E)
                             )
+                        } else if (isLowWallet) {
+                            Spacer(Modifier.height(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AlertBanner(
+                                    text = if (strings.isUrdu) {
+                                        "مفت ٹرائل ختم اور والیٹ بیلنس Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} سے کم ہے! ٹاپ اپ کروائیں۔"
+                                    } else {
+                                        "Free trial used & wallet below Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} — top up to keep receiving rides."
+                                    },
+                                    icon = Icons.Rounded.AccountBalanceWallet,
+                                    containerColor = SafarRed.copy(alpha = 0.14f),
+                                    contentColor = SafarRed
+                                )
+                                Button(
+                                    onClick = { showTopUpSheet = true },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("low_wallet_topup_btn"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+                                ) {
+                                    Text(
+                                        text = if (strings.isUrdu) "EasyPaisa / JazzCash ٹاپ اپ کریں" else "Top Up Now (EasyPaisa / JazzCash)",
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -352,7 +533,7 @@ fun DriverScreen(
                     val chatCount = allMessages.count { it.rideId == assignedTrip.id }
                     AssignedTripCard(
                         ride = assignedTrip,
-                        commissionPercent = commissionPercent,
+                        driver = activeDriver,
                         messageCount = chatCount,
                         strings = strings,
                         onOpenChat = { chatRide = assignedTrip },
@@ -376,7 +557,11 @@ fun DriverScreen(
                         )
                         Surface(shape = RoundedCornerShape(50), color = SafarLime.copy(alpha = 0.35f)) {
                             Text(
-                                text = "${strings.commissionWord}: $commissionPercent%",
+                                text = if (hasAnyFreeTrial) {
+                                    if (strings.isUrdu) "مفت ٹرائل: 0%" else "Trial: 0% Comm."
+                                } else {
+                                    if (strings.isUrdu) "8% شہر • 4% انٹرسٹی" else "8% City • 4% Intercity"
+                                },
                                 color = SafarLimeInk,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -555,44 +740,30 @@ fun DriverScreen(
         }
     }
 
-    // Wallet Top-Up Bottom Sheet
+    // Wallet Top-Up Request Bottom Sheet (EasyPaisa / JazzCash + TID -> Admin Approval)
     if (showTopUpSheet) {
-        ModalBottomSheet(onDismissRequest = { showTopUpSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(strings.topUpWallet, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                Text(strings.addAmountPrompt, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(500, 1000, 2000).forEach { amt ->
-                        Button(
-                            onClick = {
-                                onTopUpWallet(activeDriver.id, amt, "Easypaisa")
-                                showTopUpSheet = false
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = SafarEmerald)
-                        ) {
-                            Text("+Rs $amt", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-                }
-                OutlinedButton(
-                    onClick = {
-                        onTopUpWallet(activeDriver.id, 1500, "JazzCash")
-                        showTopUpSheet = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("JazzCash +Rs 1500", fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(20.dp))
-            }
+        TopUpRequestBottomSheet(
+            strings = strings,
+            onSubmit = { amount, method, tid ->
+                onSubmitTopUpRequest(activeDriver.id, amount, method, tid)
+            },
+            onDismiss = { showTopUpSheet = false }
+        )
+    }
+
+    // Additional Driver Registration Sheet
+    if (showRegisterSheet) {
+        ModalBottomSheet(onDismissRequest = { showRegisterSheet = false }) {
+            DriverOnboardingCard(
+                strings = strings,
+                defaultName = defaultUserName,
+                defaultPhone = defaultUserPhone,
+                onSubmit = { name, phone, cat, model, year, plate, cnic, license ->
+                    onRegisterDriver(name, phone, cat, model, year, plate, cnic, license)
+                    showRegisterSheet = false
+                },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            )
         }
     }
 
@@ -609,6 +780,89 @@ fun DriverScreen(
             messages = rideMessages,
             onSend = { text -> onSendMessage(target.id, activeDriver, text) },
             onDismiss = { chatRide = null }
+        )
+    }
+
+    // Automatic Post-Ride 5-Star Rating Popup for Driver -> Passenger
+    val rideToRate = remember(allRides, activeDriver.id, dismissedRatingRideIds) {
+        allRides.firstOrNull {
+            it.acceptedDriverId == activeDriver.id &&
+                it.status == RideStatus.COMPLETED.name &&
+                it.driverRating == 0 &&
+                it.id !in dismissedRatingRideIds
+        }
+    }
+    if (rideToRate != null) {
+        var selectedStars by remember(rideToRate.id) { mutableIntStateOf(5) }
+        AlertDialog(
+            onDismissRequest = { dismissedRatingRideIds = dismissedRatingRideIds + rideToRate.id },
+            title = {
+                Text(
+                    text = if (strings.isUrdu) "مسافر کو ریٹنگ دیں" else "Rate Your Passenger",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (strings.isUrdu) {
+                            "${rideToRate.passengerName} کے ساتھ سفر مکمل ہو گیا۔ برائے مہربانی ستارے منتخب کریں:"
+                        } else {
+                            "Trip with ${rideToRate.passengerName} is complete. How was your passenger?"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        (1..5).forEach { star ->
+                            IconButton(
+                                onClick = { selectedStars = star },
+                                modifier = Modifier.testTag("driver_rate_star_$star")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = "$star stars",
+                                    tint = if (star <= selectedStars) SafarAmber else MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (strings.isUrdu) "$selectedStars / 5 ستارے" else "$selectedStars / 5 stars",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SafarEmeraldVibrant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRatePassenger(rideToRate.id, selectedStars)
+                        dismissedRatingRideIds = dismissedRatingRideIds + rideToRate.id
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk),
+                    modifier = Modifier.testTag("driver_submit_rating_button")
+                ) {
+                    Text(
+                        text = if (strings.isUrdu) "ریٹنگ بھیجیں" else "Submit Rating",
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { dismissedRatingRideIds = dismissedRatingRideIds + rideToRate.id },
+                    modifier = Modifier.testTag("driver_skip_rating_button")
+                ) {
+                    Text(text = if (strings.isUrdu) "بعد میں" else "Later")
+                }
+            }
         )
     }
 }
@@ -636,18 +890,26 @@ private fun AlertBanner(
 @Composable
 private fun AssignedTripCard(
     ride: RideRequestEntity,
-    commissionPercent: Int,
+    driver: DriverEntity,
     messageCount: Int,
     strings: AppStrings,
     onOpenChat: () -> Unit,
     onAdvance: (RideStatus) -> Unit
 ) {
     val fare = ride.acceptedFarePkr ?: ride.offeredFarePkr
-    val comm = ((fare * commissionPercent) / 100.0).toInt()
+    val commPct = com.example.model.DriverCommissionRules.commissionPercentForRide(
+        isCityToCity = ride.isCityToCity,
+        freeIntracityLeft = driver.freeIntracityLeft,
+        freeCityToCityLeft = driver.freeCityToCityLeft
+    )
+    val comm = ((fare * commPct) / 100.0).toInt()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var copiedPhone by remember { mutableStateOf(false) }
     var showDriverSos by remember { mutableStateOf(false) }
+    var showPinDialog by remember(ride.id) { mutableStateOf(false) }
+    var pinInput by remember(ride.id) { mutableStateOf("") }
+    var pinError by remember(ride.id) { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -683,9 +945,15 @@ private fun AssignedTripCard(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "${strings.passengerLabel}: ${ride.passengerName} • ${strings.commissionWord}: -${strings.pkrPrefix} $comm ($commissionPercent%)",
+                text = if (commPct == 0) {
+                    if (strings.isUrdu) "${strings.passengerLabel}: ${ride.passengerName} • مفت ٹرائل (0% کمیشن)"
+                    else "${strings.passengerLabel}: ${ride.passengerName} • FREE TRIAL (0% commission)"
+                } else {
+                    "${strings.passengerLabel}: ${ride.passengerName} • ${strings.commissionWord}: -${strings.pkrPrefix} $comm ($commPct%)"
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (commPct == 0) SafarEmeraldVibrant else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (commPct == 0) FontWeight.Bold else FontWeight.Normal
             )
 
             // Passenger WhatsApp & Call Strip (visible after accepting)
@@ -797,8 +1065,16 @@ private fun AssignedTripCard(
                     ) { Text(strings.markArrived, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
 
                     RideStatus.ARRIVED.name -> Button(
-                        onClick = { onAdvance(RideStatus.IN_PROGRESS) },
-                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (ride.startPin.isNotBlank()) {
+                                pinInput = ""
+                                pinError = false
+                                showPinDialog = true
+                            } else {
+                                onAdvance(RideStatus.IN_PROGRESS)
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("driver_start_trip_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SafarEmeraldVibrant)
                     ) { Text(strings.startTrip, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
@@ -811,7 +1087,105 @@ private fun AssignedTripCard(
                     ) { Text(strings.finishTrip, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
                 }
             }
+            if (ride.status == RideStatus.ARRIVED.name && ride.startPin.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = SafarAmber.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (strings.isUrdu) {
+                            "سفر شروع کرنے کے لیے مسافر سے 4 ہندسوں کا PIN پوچھ کر درج کریں۔"
+                        } else {
+                            "Ask the passenger for their 4-digit Trip Start PIN before starting."
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SafarLimeInk,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
+    }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = {
+                Text(
+                    text = if (strings.isUrdu) "4 ہندسوں کا سفر PIN درج کریں" else "Enter 4-Digit Start PIN",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (strings.isUrdu) {
+                            "غلط پک اپ سے بچنے کے لیے مسافر کی اسکرین پر موجود 4 ہندسوں کا PIN لکھیں:"
+                        } else {
+                            "Enter the 4-digit PIN shown on the passenger's screen to start the trip:"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(4)
+                            pinInput = digits
+                            if (pinError) pinError = false
+                        },
+                        label = { Text(if (strings.isUrdu) "PIN کوڈ" else "Start PIN") },
+                        placeholder = { Text("1234") },
+                        singleLine = true,
+                        isError = pinError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("driver_pin_input")
+                    )
+                    if (pinError) {
+                        Text(
+                            text = if (strings.isUrdu) {
+                                "غلط PIN! برائے مہربانی مسافر سے دوبارہ چیک کریں۔"
+                            } else {
+                                "Incorrect PIN! Please double-check with the passenger."
+                            },
+                            color = SafarRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("driver_pin_error")
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (pinInput == ride.startPin) {
+                            showPinDialog = false
+                            pinError = false
+                            onAdvance(RideStatus.IN_PROGRESS)
+                        } else {
+                            pinError = true
+                        }
+                    },
+                    enabled = pinInput.length == 4,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarEmeraldVibrant),
+                    modifier = Modifier.testTag("driver_confirm_pin_button")
+                ) {
+                    Text(
+                        text = if (strings.isUrdu) "تصدیق کریں اور شروع کریں" else "Verify & Start",
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinDialog = false }) {
+                    Text(if (strings.isUrdu) "بند کریں" else "Cancel")
+                }
+            }
+        )
     }
 
     if (showDriverSos) {
@@ -865,9 +1239,28 @@ private fun IncomingRideRequestCard(
     onAcceptDirect: () -> Unit,
     onOpenCounter: () -> Unit
 ) {
-    val canAct = driver.isApproved && !driver.isBlocked
-    val comm = ((ride.offeredFarePkr * commissionPercent) / 100.0).toInt()
+    val canAct = driver.isApproved && !driver.isBlocked && com.example.model.DriverCommissionRules.canAcceptRide(
+        isCityToCity = ride.isCityToCity,
+        walletBalancePkr = driver.walletBalancePkr,
+        freeIntracityLeft = driver.freeIntracityLeft,
+        freeCityToCityLeft = driver.freeCityToCityLeft
+    )
+    val commPct = com.example.model.DriverCommissionRules.commissionPercentForRide(
+        isCityToCity = ride.isCityToCity,
+        freeIntracityLeft = driver.freeIntracityLeft,
+        freeCityToCityLeft = driver.freeCityToCityLeft
+    )
+    val comm = ((ride.offeredFarePkr * commPct) / 100.0).toInt()
     val category = VehicleCategory.fromId(ride.vehicleCategory)
+
+    // 15-second quick bid countdown timer per incoming request
+    var secondsLeft by remember(ride.id) { mutableIntStateOf(15) }
+    LaunchedEffect(ride.id) {
+        while (secondsLeft > 0) {
+            delay(1000L)
+            secondsLeft -= 1
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -877,9 +1270,39 @@ private fun IncomingRideRequestCard(
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VehicleIllustration(category = category, width = 70.dp, height = 40.dp)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (secondsLeft > 0) SafarLime.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = if (secondsLeft > 0) {
+                            if (strings.isUrdu) "فوری آفر: ${secondsLeft}s" else "Quick Bid: ${secondsLeft}s"
+                        } else {
+                            if (strings.isUrdu) "آپ ابھی بھی آفر بھیج سکتے ہیں" else "Offer window refreshed"
+                        },
+                        color = if (secondsLeft > 0) SafarLimeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                if (secondsLeft > 0) {
+                    LinearProgressIndicator(
+                        progress = { secondsLeft / 15f },
+                        color = if (secondsLeft <= 5) SafarRed else SafarEmeraldVibrant,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.width(72.dp).height(5.dp).clip(RoundedCornerShape(50))
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VehicleCategoryIconBadge(category = category, size = 44.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -914,9 +1337,14 @@ private fun IncomingRideRequestCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "-${strings.pkrPrefix} $comm ${strings.commissionWord}",
+                        text = if (commPct == 0) {
+                            if (strings.isUrdu) "مفت (0% کمیشن)" else "FREE (0% Trial)"
+                        } else {
+                            "-${strings.pkrPrefix} $comm ($commPct%)"
+                        },
                         fontSize = 10.sp,
-                        color = SafarRed
+                        fontWeight = if (commPct == 0) FontWeight.ExtraBold else FontWeight.Normal,
+                        color = if (commPct == 0) SafarEmeraldVibrant else SafarRed
                     )
                 }
             }
@@ -955,6 +1383,21 @@ private fun IncomingRideRequestCard(
                 }
             }
 
+            if (!canAct && driver.isApproved && !driver.isBlocked) {
+                Text(
+                    text = if (strings.isUrdu) {
+                        val rideType = if (ride.isCityToCity) "شہر سے شہر" else "اندرون شہر"
+                        "مفت $rideType ٹرائل مکمل — Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} ٹاپ اپ کروائیں"
+                    } else {
+                        val rideType = if (ride.isCityToCity) "City-to-City" else "Inside-City"
+                        "$rideType free trial used — top up Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR}+ to accept"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SafarRed
+                )
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onOpenCounter,
@@ -986,6 +1429,7 @@ private fun DriverWalletTab(
     driver: DriverEntity,
     commissionPercent: Int,
     transactions: List<WalletTransactionEntity>,
+    topUpRequests: List<WalletTopUpRequest>,
     onOpenTopUp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1028,7 +1472,11 @@ private fun DriverWalletTab(
                         }
                         Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.14f)) {
                             Text(
-                                text = "${strings.commissionRateLabel}: $commissionPercent%",
+                                text = if (com.example.model.DriverCommissionRules.hasAnyFreeTrial(driver.freeIntracityLeft, driver.freeCityToCityLeft)) {
+                                    if (strings.isUrdu) "ٹرائل: 0%" else "Trial: 0%"
+                                } else {
+                                    "8% City • 4% Intercity"
+                                },
                                 color = SafarLime,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1049,15 +1497,31 @@ private fun DriverWalletTab(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text(strings.totalCommissionPaid, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                             Text(
-                                text = "${strings.pkrPrefix} ${driver.totalCommissionPaidPkr}",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                text = if (strings.isUrdu) "مفت اندرون شہر" else "Free Inside-City",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = "${driver.freeIntracityLeft} / ${PeshawarData.FREE_INTRACITY_TRIAL_RIDES}",
+                                color = SafarLime,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (strings.isUrdu) "مفت شہر سے شہر" else "Free City-to-City",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = "${driver.freeCityToCityLeft} / ${PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES}",
+                                color = SafarLime,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(strings.tripsWord, color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                            Text(strings.tripsWord, color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
                             Text("${driver.tripsCount}", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -1073,6 +1537,36 @@ private fun DriverWalletTab(
                         Text(strings.topUpWallet, fontWeight = FontWeight.ExtraBold)
                     }
                 }
+            }
+        }
+
+        if (driver.walletBalancePkr < PeshawarData.MIN_DRIVER_WALLET_PKR &&
+            !com.example.model.DriverCommissionRules.hasAnyFreeTrial(driver.freeIntracityLeft, driver.freeCityToCityLeft)
+        ) {
+            item {
+                AlertBanner(
+                    text = if (strings.isUrdu) {
+                        "مفت ٹرائل ختم! کم از کم بیلنس Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} ضروری ہے، EasyPaisa/JazzCash ٹاپ اپ کریں"
+                    } else {
+                        "Free trial used! Minimum Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} required to accept rides. Request a top-up below."
+                    },
+                    icon = Icons.Rounded.Warning,
+                    containerColor = SafarRed.copy(alpha = 0.14f),
+                    contentColor = SafarRed
+                )
+            }
+        }
+
+        if (topUpRequests.isNotEmpty()) {
+            item {
+                Text(
+                    text = if (strings.isUrdu) "ٹاپ اپ درخواستیں (${topUpRequests.size})" else "Top-Up Requests (${topUpRequests.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            items(topUpRequests.take(5), key = { "topup_${it.docId}" }) { req ->
+                TopUpStatusRowCard(request = req, strings = strings)
             }
         }
 

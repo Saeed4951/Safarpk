@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Percent
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -33,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,7 +49,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,18 +64,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.db.DriverEntity
 import com.example.data.db.RideRequestEntity
+import com.example.data.firebase.DriverPrivateInfo
+import com.example.data.firebase.UserProfileDoc
+import com.example.data.firebase.WalletTopUpRequest
 import com.example.localization.AppStrings
+import com.example.model.PeshawarData
 import com.example.model.RideStatus
 import com.example.model.VehicleCategory
+import com.example.model.normalizePkPhoneLocal
 import com.example.ui.components.DriverAvatar
 import com.example.ui.components.RatingChip
-import com.example.ui.components.VehicleIllustration
+import com.example.ui.components.VehicleCategoryIconBadge
 import com.example.ui.theme.SafarAmber
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,13 +90,19 @@ fun AdminScreen(
     strings: AppStrings,
     rides: List<RideRequestEntity>,
     drivers: List<DriverEntity>,
+    users: List<UserProfileDoc> = emptyList(),
+    topUpRequests: List<WalletTopUpRequest>,
     commissionPercent: Int,
     onUpdateCommission: (Int) -> Unit,
     onApproveDriver: (Long) -> Unit,
     onToggleBlockDriver: (DriverEntity) -> Unit,
-    onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String) -> Unit,
+    onToggleBlockUser: (UserProfileDoc) -> Unit = {},
+    onReviewTopUp: (WalletTopUpRequest, Boolean) -> Unit,
+    onLoadDriverPrivateInfo: suspend (Long) -> DriverPrivateInfo?,
+    onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
     var sliderValue by remember(commissionPercent) { mutableFloatStateOf(commissionPercent.toFloat()) }
     var rideFilter by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
@@ -269,11 +285,9 @@ fun AdminScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    VehicleIllustration(
+                                    VehicleCategoryIconBadge(
                                         category = cat,
-                                        width = 96.dp,
-                                        height = 54.dp,
-                                        cornerRadius = 8.dp
+                                        size = 46.dp
                                     )
                                     Text(
                                         text = if (strings.isUrdu) cat.nameUr else cat.nameEn,
@@ -419,7 +433,14 @@ fun AdminScreen(
 
         items(filteredRides, key = { "ride_${it.id}" }) { ride ->
             val fare = ride.acceptedFarePkr ?: ride.offeredFarePkr
-            val estComm = if (ride.commissionPkr > 0) ride.commissionPkr else ((fare * commissionPercent) / 100.0).toInt()
+            val estComm = if (ride.status == RideStatus.COMPLETED.name) {
+                ride.commissionPkr
+            } else if (ride.commissionPkr > 0) {
+                ride.commissionPkr
+            } else {
+                val pct = if (ride.isCityToCity) PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT else PeshawarData.INTRACITY_COMMISSION_PERCENT
+                ((fare * pct) / 100.0).toInt()
+            }
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -429,10 +450,9 @@ fun AdminScreen(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    VehicleIllustration(
+                    VehicleCategoryIconBadge(
                         category = VehicleCategory.fromId(ride.vehicleCategory),
-                        width = 62.dp,
-                        height = 36.dp
+                        size = 42.dp
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -451,6 +471,64 @@ fun AdminScreen(
                     Column(horizontalAlignment = Alignment.End) {
                         Text("${strings.pkrPrefix} $fare", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                         Text("${strings.commissionWord}: $estComm", fontSize = 10.sp, color = SafarAmber, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        val pendingTopUps = topUpRequests.filter { it.status == "PENDING" }
+        if (pendingTopUps.isNotEmpty()) {
+            item {
+                Text(
+                    text = if (strings.isUrdu) "زیر التواء والیٹ ٹاپ اپ (${pendingTopUps.size})" else "Pending Wallet Top-Ups (${pendingTopUps.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SafarAmber
+                )
+            }
+            items(pendingTopUps, key = { "admin_topup_${it.docId}" }) { req ->
+                val methodLabel = if (req.method == "JAZZCASH") "JazzCash" else "EasyPaisa"
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(req.driverName, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                Text("$methodLabel • TID: ${req.referenceTid}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                text = "${strings.pkrPrefix} ${req.amountPkr}",
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SafarEmeraldVibrant,
+                                fontSize = 16.sp
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onReviewTopUp(req, false) },
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("reject_topup_${req.docId}"),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
+                            ) {
+                                Text(if (strings.isUrdu) "مسترد" else "Reject", fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = { onReviewTopUp(req, true) },
+                                modifier = Modifier.weight(1.2f).height(48.dp).testTag("approve_topup_${req.docId}"),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+                            ) {
+                                Text(if (strings.isUrdu) "منظور کریں" else "Approve & Credit", fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
                     }
                 }
             }
@@ -537,8 +615,277 @@ fun AdminScreen(
                     driver = driver,
                     strings = strings,
                     onApprove = { onApproveDriver(driver.id) },
-                    onToggleBlock = { onToggleBlockDriver(driver) }
+                    onToggleBlock = { onToggleBlockDriver(driver) },
+                    onLoadPrivateInfo = { onLoadDriverPrivateInfo(driver.id) }
                 )
+            }
+        }
+
+        // Driver Daily Earnings & Commission Summary
+        item {
+            val todayStartMillis = remember {
+                Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            }
+            val todayCompletedRides = remember(rides, todayStartMillis) {
+                rides.filter { it.status == RideStatus.COMPLETED.name && it.createdAt >= todayStartMillis }
+            }
+            val todayTotalFare = todayCompletedRides.sumOf { it.acceptedFarePkr ?: it.offeredFarePkr }
+            val todayTotalCommission = todayCompletedRides.sumOf { it.commissionPkr }
+            val driverStats = remember(todayCompletedRides, drivers) {
+                val grouped = todayCompletedRides.groupBy { it.acceptedDriverId }
+                drivers.mapNotNull { d ->
+                    val dRides = grouped[d.id].orEmpty()
+                    if (dRides.isEmpty() && d.tripsCount == 0) null
+                    else Triple(
+                        d,
+                        dRides.size,
+                        dRides.sumOf { it.acceptedFarePkr ?: it.offeredFarePkr } to dRides.sumOf { it.commissionPkr }
+                    )
+                }.sortedByDescending { it.third.first }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth().testTag("admin_daily_earnings_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = SafarEmeraldVibrant)
+                            Text(
+                                text = if (strings.isUrdu) "ڈرائیورز کی یومیہ کمائی اور کمیشن" else "Driver Daily Earnings & Commission",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SafarEmerald.copy(alpha = 0.08f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (strings.isUrdu) "آج کے سفر" else "Trips Today",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${todayCompletedRides.size}",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SafarEmeraldVibrant.copy(alpha = 0.1f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (strings.isUrdu) "آج کا کرایہ" else "Gross Fare",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${strings.pkrPrefix} $todayTotalFare",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp,
+                                    color = SafarEmeraldVibrant
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SafarLime.copy(alpha = 0.35f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (strings.isUrdu) "آج کا کمیشن" else "Commission",
+                                    fontSize = 11.sp,
+                                    color = SafarLimeInk
+                                )
+                                Text(
+                                    text = "${strings.pkrPrefix} $todayTotalCommission",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp,
+                                    color = SafarLimeInk
+                                )
+                            }
+                        }
+                    }
+
+                    if (driverStats.isEmpty()) {
+                        Text(
+                            text = if (strings.isUrdu) "آج ابھی تک کوئی مکمل شدہ سفر نہیں۔" else "No completed driver trips recorded today yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        HorizontalDivider()
+                        driverStats.forEach { (drv, tripsToday, money) ->
+                            val (gross, comm) = money
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(drv.name, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        text = if (strings.isUrdu) {
+                                            "آج: $tripsToday سفر • مفت باقی: ${drv.freeIntracityLeft}/${drv.freeCityToCityLeft} • والیٹ: Rs ${drv.walletBalancePkr}"
+                                        } else {
+                                            "Today: $tripsToday trips • Free left: ${drv.freeIntracityLeft}/${drv.freeCityToCityLeft} • Wallet: Rs ${drv.walletBalancePkr}"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "${strings.pkrPrefix} $gross",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp,
+                                        color = SafarEmeraldVibrant
+                                    )
+                                    Text(
+                                        text = if (strings.isUrdu) "کمیشن: Rs $comm" else "Comm: Rs $comm",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Users / Passengers Management (Suspend / Restore for fake booking protection)
+        item {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = if (strings.isUrdu) "مسافر اور صارفین (${users.size})" else "Users & Passengers (${users.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+        if (users.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(modifier = Modifier.padding(18.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (strings.isUrdu) "ابھی کوئی صارف پروفائل نہیں ملا۔" else "No registered users found yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            items(users, key = { "user_${it.userId}" }) { user ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth().testTag("admin_user_card_${user.userId}")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = user.displayName.ifBlank { "SafarPK User" },
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (user.blocked) SafarRed.copy(alpha = 0.14f) else SafarEmeraldVibrant.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = if (user.blocked) {
+                                            if (strings.isUrdu) "معطل" else "Suspended"
+                                        } else {
+                                            if (strings.isUrdu) "فعال" else "Active"
+                                        },
+                                        color = if (user.blocked) SafarRed else SafarEmeraldVibrant,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = listOf(user.activeRole, user.phone, user.email)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • "),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onToggleBlockUser(user) },
+                            modifier = Modifier.height(48.dp).testTag("admin_toggle_block_user_${user.userId}"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (user.blocked) SafarEmeraldVibrant else SafarRed
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (user.blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                contentDescription = if (user.blocked) "Restore user" else "Suspend user",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (user.blocked) {
+                                    if (strings.isUrdu) "بحال" else "Restore"
+                                } else {
+                                    if (strings.isUrdu) "بلاک" else "Block"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -546,10 +893,12 @@ fun AdminScreen(
     // Add New Driver Bottom Sheet
     if (showAddDriverSheet) {
         var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("300 5566778") }
-        var model by remember { mutableStateOf("Suzuki Alto VXL (White)") }
+        var phone by remember { mutableStateOf("") }
+        var model by remember { mutableStateOf("") }
         var yearText by remember { mutableStateOf("2023") }
-        var plate by remember { mutableStateOf("PEW-5590") }
+        var plate by remember { mutableStateOf("") }
+        var cnic by remember { mutableStateOf("") }
+        var license by remember { mutableStateOf("") }
         var category by remember { mutableStateOf(VehicleCategory.ECONOMY) }
 
         ModalBottomSheet(onDismissRequest = { showAddDriverSheet = false }) {
@@ -570,8 +919,15 @@ fun AdminScreen(
                 )
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it },
+                    onValueChange = { phone = normalizePkPhoneLocal(it) },
                     label = { Text(strings.phoneLabel) },
+                    prefix = {
+                        Text(
+                            text = "+92 ",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -595,8 +951,26 @@ fun AdminScreen(
                     )
                     OutlinedTextField(
                         value = plate,
-                        onValueChange = { plate = it },
+                        onValueChange = { plate = it.uppercase() },
                         label = { Text(strings.plateNumberLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cnic,
+                        onValueChange = { if (it.length <= 15) cnic = it },
+                        label = { Text("CNIC") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = license,
+                        onValueChange = { if (it.length <= 24) license = it },
+                        label = { Text("License") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
@@ -620,8 +994,17 @@ fun AdminScreen(
                 }
                 Button(
                     onClick = {
-                        if (name.isNotBlank() && plate.isNotBlank()) {
-                            onAddDriver(name, phone, category, model, yearText.toIntOrNull() ?: 2023, plate)
+                        if (name.isNotBlank() && plate.isNotBlank() && model.isNotBlank()) {
+                            onAddDriver(
+                                name,
+                                phone,
+                                category,
+                                model,
+                                yearText.toIntOrNull() ?: 2023,
+                                plate,
+                                cnic,
+                                license
+                            )
                             showAddDriverSheet = false
                         }
                     },
@@ -672,8 +1055,13 @@ private fun DriverAdminCard(
     driver: DriverEntity,
     strings: AppStrings,
     onApprove: () -> Unit,
-    onToggleBlock: () -> Unit
+    onToggleBlock: () -> Unit,
+    onLoadPrivateInfo: suspend () -> DriverPrivateInfo?
 ) {
+    val scope = rememberCoroutineScope()
+    var privateInfo by remember(driver.id) { mutableStateOf<DriverPrivateInfo?>(null) }
+    var checkedPrivate by remember(driver.id) { mutableStateOf(false) }
+
     val badgeColor = when {
         driver.isBlocked -> SafarRed
         !driver.isApproved -> SafarAmber
@@ -699,11 +1087,23 @@ private fun DriverAdminCard(
                         Text(driver.name, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                         RatingChip(rating = driver.rating)
                     }
+                    val needsTopUp = driver.walletBalancePkr < PeshawarData.MIN_DRIVER_WALLET_PKR &&
+                        !com.example.model.DriverCommissionRules.hasAnyFreeTrial(driver.freeIntracityLeft, driver.freeCityToCityLeft)
                     Text(
                         text = "${strings.walletBalance}: ${strings.pkrPrefix} ${driver.walletBalancePkr}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (needsTopUp) SafarRed else MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (strings.isUrdu) {
+                            "ٹرائل باقی: ${driver.freeIntracityLeft} شہر | ${driver.freeCityToCityLeft} انٹرسٹی"
+                        } else {
+                            "Free Trial: ${driver.freeIntracityLeft} City | ${driver.freeCityToCityLeft} Intercity"
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SafarEmeraldVibrant
                     )
                 }
                 Surface(
@@ -719,7 +1119,7 @@ private fun DriverAdminCard(
                     )
                 }
             }
-            // Driver Original Car Photo + Model + Year + Plate
+            // Lightweight vector badge for smooth scrolling on 2GB/3GB RAM phones
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
@@ -729,11 +1129,9 @@ private fun DriverAdminCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    VehicleIllustration(
+                    VehicleCategoryIconBadge(
                         category = VehicleCategory.fromId(driver.vehicleCategory),
-                        width = 86.dp,
-                        height = 52.dp,
-                        cornerRadius = 8.dp
+                        size = 44.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(driver.vehicleModel, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
@@ -755,6 +1153,32 @@ private fun DriverAdminCard(
                             )
                         }
                     }
+                }
+            }
+
+            if (checkedPrivate && privateInfo != null) {
+                val info = privateInfo!!
+                Text(
+                    text = "Phone: ${info.phone.ifBlank { "—" }} • CNIC: ${info.cnicNumber.ifBlank { "—" }} • License: ${info.licenseNumber.ifBlank { "—" }}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            privateInfo = onLoadPrivateInfo()
+                            checkedPrivate = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_view_docs_${driver.id}"),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (strings.isUrdu) "فون / CNIC / لائسنس دیکھیں" else "View Phone / CNIC / License",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 

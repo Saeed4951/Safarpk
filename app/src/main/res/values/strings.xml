@@ -8,4 +8,7 @@
     <string name="cd_language_toggle">Toggle English and Urdu language</string>
     <string name="cd_swap_locations">Swap pickup and drop-off locations</string>
     <string name="cd_google_signin">Sign in with Google account</string>
+    <string name="cd_use_gps_location">Use my current GPS location as pickup</string>
+    <string name="cd_share_live_trip">Share live trip details with family</string>
+    <string name="cd_copy_trip_details">Copy live trip details</string>
 </resources>

@@ -6,18 +6,23 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -25,10 +30,12 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -36,7 +43,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +83,7 @@ import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DriverScreen
 import com.example.ui.screens.PassengerScreen
+import com.example.ui.util.rememberIsNetworkConnected
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarPKTheme
@@ -218,7 +229,11 @@ private fun AuthenticatedSafarApp(
     val allBids by viewModel.allBids.collectAsStateWithLifecycle()
     val transactions by viewModel.allTransactions.collectAsStateWithLifecycle()
     val allMessages by viewModel.allMessages.collectAsStateWithLifecycle()
+    val topUpRequests by viewModel.topUpRequests.collectAsStateWithLifecycle()
+    val isUserBlocked by viewModel.isCurrentUserBlocked.collectAsStateWithLifecycle()
+    val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
     val syncError by viewModel.syncError.collectAsStateWithLifecycle()
+    val isNetworkConnected by rememberIsNetworkConnected()
 
     val isUrdu = config.activeLanguage == "ur"
     val strings = remember(isUrdu) { viewModel.stringsFor(config.activeLanguage) }
@@ -275,7 +290,7 @@ private fun AuthenticatedSafarApp(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets.navigationBars,
             topBar = {
-                Box(modifier = Modifier.statusBarsPadding()) {
+                Column(modifier = Modifier.statusBarsPadding()) {
                     SafarTopHeader(
                         strings = strings,
                         currentRole = session.currentRole,
@@ -285,6 +300,40 @@ private fun AuthenticatedSafarApp(
                         onToggleDarkTheme = viewModel::toggleDarkMode,
                         onLogout = onSignOut
                     )
+                    AnimatedVisibility(visible = !isNetworkConnected) {
+                        Surface(
+                            color = Color(0xFF92400E),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WifiOff,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = if (isUrdu) "انٹرنیٹ سگنل کمزور ہے • دوبارہ رابطہ ہو رہا ہے..." else "Weak 3G/4G • Reconnecting...",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = SafarLime,
+                                    trackColor = Color(0xFF78350F)
+                                )
+                            }
+                        }
+                    }
                 }
             },
             bottomBar = {
@@ -427,7 +476,6 @@ private fun AuthenticatedSafarApp(
                         onApplyPromo = viewModel::applyPromoCode,
                         onClearPromo = viewModel::clearPromoCode,
                         onRequestRide = viewModel::requestRide,
-                        onSimulateBids = viewModel::simulateDriverBids,
                         onAcceptBid = viewModel::acceptBid,
                         onDeclineBid = viewModel::declineBid,
                         onCancelRide = viewModel::cancelRide,
@@ -440,6 +488,7 @@ private fun AuthenticatedSafarApp(
                         onSendMessage = { rideId, text ->
                             viewModel.sendRideMessage(rideId, "PASSENGER", session.userName, text)
                         },
+                        isAccountSuspended = isUserBlocked,
                         modifier = Modifier.padding(innerPadding)
                     )
 
@@ -452,6 +501,9 @@ private fun AuthenticatedSafarApp(
                         allBids = allBids,
                         allMessages = allMessages,
                         transactions = transactions,
+                        topUpRequests = topUpRequests,
+                        defaultUserName = session.userName,
+                        defaultUserPhone = session.phoneNumber,
                         commissionPercent = config.commissionPercent,
                         activeTab = dTab,
                         onSelectDriver = viewModel::selectActiveDriver,
@@ -459,7 +511,21 @@ private fun AuthenticatedSafarApp(
                         onAcceptOfferedFare = viewModel::driverAcceptOfferedFare,
                         onSendCounterOffer = viewModel::driverSendCounterOffer,
                         onAdvanceRide = viewModel::advanceRide,
-                        onTopUpWallet = viewModel::topUpWallet,
+                        onRatePassenger = viewModel::rateCompletedRideAsDriver,
+                        onSubmitTopUpRequest = viewModel::submitTopUpRequest,
+                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license ->
+                            viewModel.registerDriver(
+                                name = name,
+                                phone = phone,
+                                category = cat,
+                                model = model,
+                                year = year,
+                                plate = plate,
+                                cnicNumber = cnic,
+                                licenseNumber = license,
+                                autoApproveIfAdmin = false
+                            )
+                        },
                         onSendMessage = { rideId, driver, text ->
                             viewModel.sendRideMessage(rideId, "DRIVER", driver.name, text)
                         },
@@ -470,11 +536,28 @@ private fun AuthenticatedSafarApp(
                         strings = strings,
                         rides = allRides,
                         drivers = drivers,
+                        users = allUsers,
+                        topUpRequests = topUpRequests,
                         commissionPercent = config.commissionPercent,
                         onUpdateCommission = viewModel::updateCommissionRate,
                         onApproveDriver = viewModel::approveDriver,
                         onToggleBlockDriver = viewModel::toggleBlockDriver,
-                        onAddDriver = viewModel::registerDriver,
+                        onToggleBlockUser = viewModel::toggleBlockUser,
+                        onReviewTopUp = viewModel::reviewTopUpRequest,
+                        onLoadDriverPrivateInfo = viewModel::loadDriverPrivateInfo,
+                        onAddDriver = { name, phone, cat, model, year, plate, cnic, license ->
+                            viewModel.registerDriver(
+                                name = name,
+                                phone = phone,
+                                category = cat,
+                                model = model,
+                                year = year,
+                                plate = plate,
+                                cnicNumber = cnic,
+                                licenseNumber = license,
+                                autoApproveIfAdmin = true
+                            )
+                        },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }

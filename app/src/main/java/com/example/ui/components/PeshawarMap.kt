@@ -1,77 +1,91 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.view.MotionEvent
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.data.maps.DeviceLocationHelper
+import com.example.data.maps.OsrmRouteResult
+import com.example.data.maps.OsrmRoutingClient
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.VehicleCategory
-import com.example.ui.theme.MapLand
-import com.example.ui.theme.MapPark
-import com.example.ui.theme.MapRoadHighway
-import com.example.ui.theme.MapRoadMajor
-import com.example.ui.theme.MapRoadMinor
-import com.example.ui.theme.MapWater
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
-import kotlin.math.roundToInt
+import com.example.ui.theme.SafarSky
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.TilesOverlay
+import java.io.File
 
 /**
- * Interactive Peshawar Vector Map optimized for low-RAM devices and 3G/4G networks.
- * Automatically adapts between bright daylight mode and sleek night mode.
+ * Real interactive OpenStreetMap centered on Peshawar, Pakistan with live OSRM road routing,
+ * exact kilometer (km) calculation, dark-mode tile inversion, and tappable location markers.
+ * Uses zero API keys and private internal cache storage (no storage permissions required).
  */
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun PeshawarInteractiveMap(
     pickup: PeshawarLocation,
@@ -79,240 +93,240 @@ fun PeshawarInteractiveMap(
     isUrdu: Boolean,
     isSearchingDrivers: Boolean,
     selectedCategory: VehicleCategory,
+    routeResult: OsrmRouteResult?,
+    isLoadingRoute: Boolean,
+    onlineDriversCount: Int = 0,
     onLocationTap: (PeshawarLocation) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val mapCd = stringResource(R.string.cd_peshawar_map)
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
+    val mapCd = stringResource(R.string.cd_peshawar_map)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
 
-    val landColor = if (isDark) Color(0xFF102016) else MapLand
-    val parkColor = if (isDark) Color(0xFF183624) else MapPark
-    val waterColor = if (isDark) Color(0xFF17364A) else MapWater
-    val minorRoadColor = if (isDark) Color(0xFF1D3125) else MapRoadMinor
-    val majorRoadColor = if (isDark) Color(0xFF2B4334) else MapRoadMajor
-    val highwayColor = if (isDark) Color(0xFF3E4B22) else MapRoadHighway
-    val routeGlowColor = if (isDark) SafarLime.copy(alpha = 0.24f) else SafarEmerald.copy(alpha = 0.22f)
-    val routeLineColor = if (isDark) SafarLime else SafarEmeraldVibrant
+    // Initialize osmdroid once with private internal cache tuned for 2GB/3GB RAM phones
+    remember(context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val isLowRam = am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 256
+        val osmdroidBase = File(context.cacheDir, "osmdroid").apply { mkdirs() }
+        val osmdroidTiles = File(osmdroidBase, "tiles").apply { mkdirs() }
+        Configuration.getInstance().apply {
+            userAgentValue = context.packageName
+            osmdroidBasePath = osmdroidBase
+            osmdroidTileCache = osmdroidTiles
+            tileFileSystemCacheMaxBytes = if (isLowRam) 12L * 1024L * 1024L else 24L * 1024L * 1024L
+            tileDownloadThreads = if (isLowRam) 1.toShort() else 2.toShort()
+            cacheMapTileCount = if (isLowRam) 6.toShort() else 12.toShort()
+        }
+        true
+    }
 
-    val infinite = rememberInfiniteTransition(label = "map_pulse")
-    val pulseProgress by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulse_ring"
-    )
-    val dashPhase by infinite.animateFloat(
-        initialValue = 60f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "dash_phase"
-    )
-    val carDrift by infinite.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "car_drift"
-    )
+    val activeRoute = routeResult ?: remember(pickup.id, dropoff.id, pickup.lat, pickup.lon, dropoff.lat, dropoff.lon) {
+        OsrmRoutingClient.estimateFallbackRoute(pickup, dropoff)
+    }
 
-    BoxWithConstraints(
+    var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+
+    val pickupDrawable = remember(context) {
+        createPinDrawable(context, SafarEmerald.toArgb(), android.graphics.Color.WHITE, 14f, 4f)
+    }
+    val gpsPickupDrawable = remember(context) {
+        createGpsBlueDotDrawable(context, SafarSky.toArgb())
+    }
+    val dropoffDrawable = remember(context) {
+        createPinDrawable(context, SafarRed.toArgb(), android.graphics.Color.WHITE, 14f, 4f)
+    }
+    val hubDrawable = remember(context, isDark) {
+        val stroke = if (isDark) SafarLime.toArgb() else SafarEmerald.toArgb()
+        createPinDrawable(context, android.graphics.Color.WHITE, stroke, 7f, 2.5f)
+    }
+    val carDotDrawable = remember(context) {
+        createPinDrawable(context, SafarLime.toArgb(), SafarEmerald.toArgb(), 8f, 2.5f)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mapViewRef?.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapViewRef?.onPause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapViewRef?.onDetach()
+        }
+    }
+
+    fun fitRouteBounds(map: MapView, points: List<GeoPoint>) {
+        if (points.size == 1) {
+            map.controller.animateTo(points.first(), 14.0, 450L)
+            return
+        }
+        var minLat = Double.MAX_VALUE
+        var maxLat = -Double.MAX_VALUE
+        var minLon = Double.MAX_VALUE
+        var maxLon = -Double.MAX_VALUE
+        points.forEach { p ->
+            if (p.latitude < minLat) minLat = p.latitude
+            if (p.latitude > maxLat) maxLat = p.latitude
+            if (p.longitude < minLon) minLon = p.longitude
+            if (p.longitude > maxLon) maxLon = p.longitude
+        }
+        val latPad = ((maxLat - minLat) * 0.25).coerceAtLeast(0.006)
+        val lonPad = ((maxLon - minLon) * 0.22).coerceAtLeast(0.008)
+        val box = BoundingBox(
+            maxLat + latPad,
+            maxLon + lonPad,
+            minLat - latPad,
+            minLon - lonPad
+        )
+        map.post {
+            runCatching { map.zoomToBoundingBox(box, true, 64) }
+        }
+    }
+
+    LaunchedEffect(activeRoute.points, mapViewRef) {
+        val map = mapViewRef ?: return@LaunchedEffect
+        delay(220L) // Debounce map camera animation on weak 3G / rapid taps
+        fitRouteBounds(map, activeRoute.points)
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(236.dp)
+            .height(260.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(landColor)
+            .background(if (isDark) Color(0xFF102016) else Color(0xFFEAF3EC))
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
             .semantics { contentDescription = mapCd }
     ) {
-        val mapWidthPx = constraints.maxWidth.toFloat()
-        val mapHeightPx = constraints.maxHeight.toFloat()
-
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // Green parks (Bagh-e-Naran, Garrison Park, Tatara)
-            drawCircle(parkColor, radius = h * 0.24f, center = Offset(w * 0.12f, h * 0.56f))
-            drawCircle(parkColor, radius = h * 0.16f, center = Offset(w * 0.72f, h * 0.62f))
-            drawCircle(parkColor, radius = h * 0.12f, center = Offset(w * 0.42f, h * 0.36f))
-
-            // Canal / Warsak stream accent
-            val stream = Path().apply {
-                moveTo(0f, h * 0.16f)
-                cubicTo(w * 0.30f, h * 0.24f, w * 0.55f, h * 0.08f, w, h * 0.19f)
-            }
-            drawPath(stream, color = waterColor, style = Stroke(width = 14f, cap = StrokeCap.Round))
-
-            // Minor grid streets
-            for (i in 1..7) {
-                val x = w * (i / 8f)
-                drawLine(minorRoadColor, Offset(x, 0f), Offset(x, h), strokeWidth = 3f)
-            }
-            for (j in 1..5) {
-                val y = h * (j / 6f)
-                drawLine(minorRoadColor, Offset(0f, y), Offset(w, y), strokeWidth = 3f)
-            }
-
-            // Ring Road & M-1 Highway
-            val ringRoad = Path().apply {
-                moveTo(w * 0.05f, h * 0.85f)
-                quadraticTo(w * 0.48f, h * 0.94f, w * 0.86f, h * 0.64f)
-                quadraticTo(w * 0.96f, h * 0.44f, w * 0.82f, h * 0.14f)
-            }
-            drawPath(ringRoad, color = highwayColor, style = Stroke(width = 18f, cap = StrokeCap.Round))
-
-            // Major Arterial: Jamrud Road -> University Road -> Saddar -> GT Road
-            val mainArtery = Path().apply {
-                moveTo(w * 0.04f, h * 0.52f)
-                cubicTo(w * 0.28f, h * 0.30f, w * 0.54f, h * 0.60f, w * 0.96f, h * 0.40f)
-            }
-            drawPath(mainArtery, color = majorRoadColor, style = Stroke(width = 22f, cap = StrokeCap.Round))
-
-            // Secondary arterial: Hayatabad <-> Karkhano & Airport
-            drawLine(majorRoadColor, Offset(w * 0.14f, h * 0.72f), Offset(w * 0.22f, h * 0.28f), strokeWidth = 14f, cap = StrokeCap.Round)
-            drawLine(majorRoadColor, Offset(w * 0.68f, h * 0.54f), Offset(w * 0.64f, h * 0.80f), strokeWidth = 14f, cap = StrokeCap.Round)
-
-            // Active Route Polyline (animated flowing dashed route)
-            val p1 = Offset(w * pickup.mapX, h * pickup.mapY)
-            val p2 = Offset(w * dropoff.mapX, h * dropoff.mapY)
-            val ctrl = Offset((p1.x + p2.x) / 2f, ((p1.y + p2.y) / 2f) - h * 0.16f)
-            val routePath = Path().apply {
-                moveTo(p1.x, p1.y)
-                quadraticTo(ctrl.x, ctrl.y, p2.x, p2.y)
-            }
-            drawPath(
-                routePath,
-                color = routeGlowColor,
-                style = Stroke(width = 16f, cap = StrokeCap.Round)
-            )
-            drawPath(
-                routePath,
-                color = routeLineColor,
-                style = Stroke(
-                    width = 7f,
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f), dashPhase)
-                )
-            )
-
-            // Pulsing radar when searching for drivers
-            if (isSearchingDrivers) {
-                drawCircle(
-                    color = routeLineColor.copy(alpha = (1f - pulseProgress) * 0.48f),
-                    radius = 22f + pulseProgress * (w * 0.24f),
-                    center = p1
-                )
-                drawCircle(
-                    color = routeLineColor.copy(alpha = (1f - pulseProgress) * 0.22f),
-                    radius = 12f + pulseProgress * (w * 0.14f),
-                    center = p1
-                )
-            }
-        }
-
-        // Animated nearby vehicles moving softly around Peshawar
-        val nearbyCoords = listOf(
-            Pair(0.28f + carDrift * 0.03f, 0.48f),
-            Pair(0.56f - carDrift * 0.025f, 0.40f + carDrift * 0.02f),
-            Pair(0.41f + carDrift * 0.02f, 0.68f - carDrift * 0.015f)
-        )
-        nearbyCoords.forEach { (nx, ny) ->
-            Surface(
-                modifier = Modifier.offset {
-                    IntOffset(
-                        (nx * mapWidthPx).roundToInt() - 34,
-                        (ny * mapHeightPx).roundToInt() - 22
-                    )
-                },
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shadowElevation = 3.dp
-            ) {
-                VehicleIllustration(
-                    category = selectedCategory,
-                    width = 40.dp,
-                    height = 24.dp,
-                    cornerRadius = 6.dp,
-                    modifier = Modifier.padding(2.dp)
-                )
-            }
-        }
-
-        // Tappable Peshawar Landmark Pins (48.dp touch target for easy thumb access)
-        PeshawarData.intracityLocations.forEach { loc ->
-            val isPickup = loc.id == pickup.id
-            val isDropoff = loc.id == dropoff.id
-            val px = (loc.mapX * mapWidthPx).roundToInt()
-            val py = (loc.mapY * mapHeightPx).roundToInt()
-
-            if (isPickup || isDropoff) {
-                Column(
-                    modifier = Modifier
-                        .offset { IntOffset(px - 62, py - 62) }
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onLocationTap(loc)
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                MapView(ctx).apply {
+                    setTileSource(TileSourceFactory.MAPNIK)
+                    setMultiTouchControls(true)
+                    isTilesScaledToDpi = true
+                    minZoomLevel = 10.5
+                    maxZoomLevel = 18.5
+                    controller.setZoom(13.0)
+                    controller.setCenter(GeoPoint(34.0017, 71.5030)) // Peshawar center
+                    // Allow smooth map panning inside LazyColumn
+                    setOnTouchListener { v, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                v.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
                         }
-                        .padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isPickup) SafarEmerald else SafarRed,
-                        shadowElevation = 3.dp
-                    ) {
-                        Text(
-                            text = if (isUrdu) loc.nameUr else loc.nameEn.substringBefore(" "),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                        false
                     }
-                    Icon(
-                        imageVector = if (isPickup) Icons.Rounded.MyLocation else Icons.Rounded.Place,
-                        contentDescription = loc.nameEn,
-                        tint = if (isPickup) {
-                            if (isDark) SafarLime else SafarEmerald
-                        } else SafarRed,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    mapViewRef = this
                 }
-            } else {
-                // Clickable landmark dot with full 48.dp accessible hit target
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(px - 48, py - 48) }
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable {
+            },
+            update = { map ->
+                // Dark mode tile inversion
+                map.overlayManager.tilesOverlay.setColorFilter(
+                    if (isDark) TilesOverlay.INVERT_COLORS else null
+                )
+
+                map.overlays.clear()
+
+                // Route road glow + crisp polyline
+                if (activeRoute.points.size >= 2) {
+                    val glow = Polyline(map).apply {
+                        setPoints(activeRoute.points)
+                        outlinePaint.color = (if (isDark) SafarLime else SafarEmerald).copy(alpha = 0.30f).toArgb()
+                        outlinePaint.strokeWidth = 22f
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                        outlinePaint.strokeJoin = Paint.Join.ROUND
+                    }
+                    val line = Polyline(map).apply {
+                        setPoints(activeRoute.points)
+                        outlinePaint.color = (if (isDark) SafarLime else SafarEmeraldVibrant).toArgb()
+                        outlinePaint.strokeWidth = 10f
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                        outlinePaint.strokeJoin = Paint.Join.ROUND
+                    }
+                    map.overlays.add(glow)
+                    map.overlays.add(line)
+                }
+
+                // Show real verified online driver indicators only (zero fake dots when none online)
+                val visibleDots = onlineDriversCount.coerceIn(0, 3)
+                if (visibleDots > 0) {
+                    val nearbyOffsets = listOf(
+                        0.0045 to -0.0050,
+                        -0.0038 to 0.0062,
+                        0.0022 to 0.0085
+                    ).take(visibleDots)
+                    nearbyOffsets.forEachIndexed { idx, (dLat, dLon) ->
+                        val marker = Marker(map).apply {
+                            position = GeoPoint(pickup.lat + dLat, pickup.lon + dLon)
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                            icon = carDotDrawable
+                            title = if (isUrdu) "آن لائن ڈرائیور #${idx + 1}" else "Online ${selectedCategory.nameEn} #${idx + 1}"
+                        }
+                        map.overlays.add(marker)
+                    }
+                }
+
+                // Interactive Peshawar landmark pins
+                val hubIds = PeshawarData.intracityLocations.map { it.id }.toSet()
+                PeshawarData.intracityLocations.forEach { loc ->
+                    val isPickup = loc.id == pickup.id
+                    val isDropoff = loc.id == dropoff.id
+                    val marker = Marker(map).apply {
+                        position = GeoPoint(loc.lat, loc.lon)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = when {
+                            isPickup -> pickupDrawable
+                            isDropoff -> dropoffDrawable
+                            else -> hubDrawable
+                        }
+                        title = if (isUrdu) loc.nameUr else loc.nameEn
+                        snippet = if (isUrdu) loc.landmarkUr else loc.landmarkEn
+                        setOnMarkerClickListener { _, _ ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onLocationTap(loc)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(if (isDark) Color(0xFFECF4EE) else Color.White)
-                            .border(2.dp, if (isDark) SafarLime else SafarEmerald.copy(alpha = 0.7f), CircleShape)
-                    )
+                            true
+                        }
+                    }
+                    map.overlays.add(marker)
                 }
-            }
-        }
 
-        // Top overlay badge: Peshawar Live Map + distance
+                // Live GPS pickup pin (rendered on top when user selects current GPS location)
+                if (DeviceLocationHelper.isGpsLocation(pickup) || pickup.id !in hubIds) {
+                    val gpsMarker = Marker(map).apply {
+                        position = GeoPoint(pickup.lat, pickup.lon)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = gpsPickupDrawable
+                        title = if (isUrdu) "آپ کی موجودہ جگہ (${pickup.nameUr})" else "You are here (${pickup.nameEn})"
+                        snippet = if (isUrdu) pickup.landmarkUr else pickup.landmarkEn
+                    }
+                    map.overlays.add(gpsMarker)
+                }
+                if ((DeviceLocationHelper.isGpsLocation(dropoff) || dropoff.id !in hubIds) && dropoff.id != pickup.id) {
+                    val gpsDropMarker = Marker(map).apply {
+                        position = GeoPoint(dropoff.lat, dropoff.lon)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = dropoffDrawable
+                        title = if (isUrdu) dropoff.nameUr else dropoff.nameEn
+                        snippet = if (isUrdu) dropoff.landmarkUr else dropoff.landmarkEn
+                    }
+                    map.overlays.add(gpsDropMarker)
+                }
+
+                map.invalidate()
+            }
+        )
+
+        // Top floating badges: Live OSM status + exact km/duration
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -323,41 +337,175 @@ fun PeshawarInteractiveMap(
             Surface(
                 shape = RoundedCornerShape(50),
                 color = SafarEmerald.copy(alpha = 0.92f),
-                shadowElevation = 2.dp
+                shadowElevation = 3.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(SafarLime)
-                    )
+                    if (isLoadingRoute) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(10.dp),
+                            color = SafarLime,
+                            strokeWidth = 1.5.dp
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (activeRoute.isLiveRoadRoute) SafarLime else Color(0xFFFFC107))
+                        )
+                    }
                     Text(
-                        text = if (isUrdu) "پشاور لائیو نقشہ" else "Peshawar Live Map",
+                        text = when {
+                            isSearchingDrivers -> if (isUrdu) "ڈرائیور تلاش جاری..." else "Finding drivers..."
+                            activeRoute.isLiveRoadRoute -> if (isUrdu) "اوپن اسٹریٹ میپ لائیو" else "OSM Road Route"
+                            else -> if (isUrdu) "پشاور نقشہ" else "Peshawar Map"
+                        },
                         color = SafarLime,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
-            val dist = PeshawarData.distanceBetween(pickup, dropoff)
+
             Surface(
                 shape = RoundedCornerShape(50),
                 color = SafarLime,
-                shadowElevation = 2.dp
+                shadowElevation = 3.dp
             ) {
+                val distText = "${activeRoute.distanceKm}"
+                val minText = "${activeRoute.durationMinutes}"
                 Text(
-                    text = if (isUrdu) "$dist کلومیٹر" else "$dist km",
+                    text = if (isUrdu) "$distText کلومیٹر • $minText منٹ" else "$distText km • $minText min",
                     color = SafarLimeInk,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
         }
+
+        // Bottom-left attribution required by OpenStreetMap usage policy
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+        ) {
+            Text(
+                text = "© OpenStreetMap • OSRM",
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+
+        // Bottom-right recenter button (48.dp accessible target)
+        SmallFloatingActionButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                mapViewRef?.let { fitRouteBounds(it, activeRoute.points) }
+            },
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(10.dp)
+                .size(48.dp)
+                .testTag("map_recenter_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MyLocation,
+                contentDescription = if (isUrdu) "نقشہ دوبارہ مرکز میں لائیں" else "Recenter map on route",
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
+}
+
+private fun createPinDrawable(
+    context: Context,
+    fillColor: Int,
+    strokeColor: Int,
+    radiusDp: Float,
+    strokeDp: Float
+): Drawable {
+    val density = context.resources.displayMetrics.density
+    val r = radiusDp * density
+    val s = strokeDp * density
+    val size = ((r + s) * 2).toInt().coerceAtLeast(16)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val cx = size / 2f
+    val cy = size / 2f
+
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(65, 0, 0, 0)
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy + 1.5f * density, r + s * 0.5f, shadowPaint)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = fillColor
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, r, fillPaint)
+
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = strokeColor
+        style = Paint.Style.STROKE
+        strokeWidth = s
+    }
+    canvas.drawCircle(cx, cy, r, strokePaint)
+
+    return BitmapDrawable(context.resources, bitmap)
+}
+
+private fun createGpsBlueDotDrawable(
+    context: Context,
+    blueColor: Int
+): Drawable {
+    val density = context.resources.displayMetrics.density
+    val haloR = 20f * density
+    val dotR = 9f * density
+    val strokeW = 3.2f * density
+    val size = (haloR * 2.1f).toInt().coerceAtLeast(36)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val cx = size / 2f
+    val cy = size / 2f
+
+    // Soft translucent accuracy halo
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(62, android.graphics.Color.red(blueColor), android.graphics.Color.green(blueColor), android.graphics.Color.blue(blueColor))
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, haloR, haloPaint)
+
+    val haloBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(120, android.graphics.Color.red(blueColor), android.graphics.Color.green(blueColor), android.graphics.Color.blue(blueColor))
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+    }
+    canvas.drawCircle(cx, cy, haloR, haloBorderPaint)
+
+    // Crisp white-bordered blue GPS dot
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = blueColor
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, dotR, dotPaint)
+
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = strokeW
+    }
+    canvas.drawCircle(cx, cy, dotR, borderPaint)
+
+    return BitmapDrawable(context.resources, bitmap)
 }

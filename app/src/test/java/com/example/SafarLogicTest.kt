@@ -85,4 +85,88 @@ class SafarLogicTest {
             assertTrue("Missing city: $expectedCity", allCities.contains(expectedCity))
         }
     }
+
+    @Test
+    fun phoneNormalization_preventsDuplicatePrefix() {
+        assertEquals("300 1234567", com.example.model.normalizePkPhoneLocal("+92 300 1234567"))
+        assertEquals("300 1234567", com.example.model.normalizePkPhoneLocal("0092 3001234567"))
+        assertEquals("300 1234567", com.example.model.normalizePkPhoneLocal("0300-1234567"))
+        assertEquals("300 1234567", com.example.model.normalizePkPhoneLocal("923001234567"))
+        assertEquals("+92 300 1234567", com.example.model.formatPkPhone("+92 +92 300 1234567"))
+        assertEquals("", com.example.model.formatPkPhone("   "))
+    }
+
+    @Test
+    fun routeCacheKey_usesRoundedCoordinatesForGpsPickups() {
+        val dropoff = PeshawarData.intracityLocations[6]
+        val gpsA = PeshawarData.intracityLocations[0].copy(id = "gps_1", lat = 34.0011, lon = 71.5011)
+        val gpsB = PeshawarData.intracityLocations[0].copy(id = "gps_1", lat = 34.0205, lon = 71.5405)
+        val keyA = com.example.data.maps.OsrmRoutingClient.routeCacheKey(gpsA, dropoff)
+        val keyB = com.example.data.maps.OsrmRoutingClient.routeCacheKey(gpsB, dropoff)
+        assertTrue("Distinct GPS coordinates must not share cache key", keyA != keyB)
+    }
+
+    @Test
+    fun driverCommissionAndFreeTrialRules_matchLaunchSpec() {
+        val rules = com.example.model.DriverCommissionRules
+        assertEquals(100, PeshawarData.MIN_DRIVER_WALLET_PKR)
+        assertEquals(8, PeshawarData.INTRACITY_COMMISSION_PERCENT)
+        assertEquals(4, PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT)
+        assertEquals(10, PeshawarData.FREE_INTRACITY_TRIAL_RIDES)
+        assertEquals(3, PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES)
+
+        // New approved driver at Rs 0 wallet can go online and take both ride types FREE (0%)
+        assertTrue(rules.canGoOnline(true, false, walletBalancePkr = 0, freeIntracityLeft = 10, freeCityToCityLeft = 3))
+        assertTrue(rules.canAcceptRide(isCityToCity = false, walletBalancePkr = 0, freeIntracityLeft = 10, freeCityToCityLeft = 3))
+        assertTrue(rules.canAcceptRide(isCityToCity = true, walletBalancePkr = 0, freeIntracityLeft = 10, freeCityToCityLeft = 3))
+        assertEquals(0, rules.calculateCommissionPkr(500, isCityToCity = false, freeIntracityLeft = 1, freeCityToCityLeft = 0))
+        assertEquals(0, rules.calculateCommissionPkr(2500, isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 1))
+
+        // After 10 free Inside-City rides: 8% commission, needs Rs 100 wallet for Inside-City
+        assertEquals(8, rules.commissionPercentForRide(isCityToCity = false, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+        assertEquals(40, rules.calculateCommissionPkr(500, isCityToCity = false, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+        assertTrue(!rules.canAcceptRide(isCityToCity = false, walletBalancePkr = 50, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+        // Still allowed to take remaining free City-to-City rides even at Rs 50 wallet
+        assertTrue(rules.canAcceptRide(isCityToCity = true, walletBalancePkr = 50, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+        assertTrue(rules.canGoOnline(true, false, walletBalancePkr = 50, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+
+        // After 3 free City-to-City rides: 4% commission
+        assertEquals(4, rules.commissionPercentForRide(isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 0))
+        assertEquals(100, rules.calculateCommissionPkr(2500, isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 0))
+
+        // Once ALL free trial rides are exhausted and wallet < Rs 100: blocked from going online
+        assertTrue(!rules.canGoOnline(true, false, walletBalancePkr = 99, freeIntracityLeft = 0, freeCityToCityLeft = 0))
+        assertTrue(rules.canGoOnline(true, false, walletBalancePkr = 100, freeIntracityLeft = 0, freeCityToCityLeft = 0))
+    }
+
+    @Test
+    fun tripStartPin_andPeshawarLandmarks_areValid() {
+        repeat(20) {
+            val pin = com.example.model.DriverCommissionRules.generateTripStartPin()
+            assertEquals("PIN must be 4 digits: $pin", 4, pin.length)
+            assertTrue("PIN must be numeric: $pin", pin.all { it.isDigit() })
+        }
+
+        val ids = PeshawarData.intracityLocations.map { it.id }.toSet()
+        listOf(
+            "hayatabad_1",
+            "hayatabad_2",
+            "hayatabad_3",
+            "hayatabad_4",
+            "hayatabad_5",
+            "hayatabad_6",
+            "hayatabad_7",
+            "university_road",
+            "saddar",
+            "karkhano",
+            "hmc_hospital",
+            "airport",
+            "haji_camp",
+            "charsadda_adda",
+            "ring_road"
+        ).forEach { expectedId ->
+            assertTrue("Missing Peshawar landmark: $expectedId", expectedId in ids)
+        }
+    }
 }
+

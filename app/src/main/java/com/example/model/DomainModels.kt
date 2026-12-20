@@ -134,10 +134,12 @@ data class PeshawarLocation(
     val id: String,
     val nameEn: String,
     val nameUr: String,
-    val mapX: Float, // 0f..1f relative on Peshawar canvas map
-    val mapY: Float, // 0f..1f relative on Peshawar canvas map
+    val mapX: Float, // 0f..1f relative fallback layout coordinate
+    val mapY: Float, // 0f..1f relative fallback layout coordinate
     val landmarkEn: String,
-    val landmarkUr: String
+    val landmarkUr: String,
+    val lat: Double = 34.0151,
+    val lon: Double = 71.5249
 )
 
 data class CityRoute(
@@ -153,17 +155,31 @@ data class CityRoute(
 )
 
 object PeshawarData {
+    const val MIN_DRIVER_WALLET_PKR = 100
+    const val DEFAULT_COMMISSION_PERCENT = 8
+    const val INTRACITY_COMMISSION_PERCENT = 8
+    const val CITY_TO_CITY_COMMISSION_PERCENT = 4
+    const val FREE_INTRACITY_TRIAL_RIDES = 10
+    const val FREE_CITY_TO_CITY_TRIAL_RIDES = 3
     val intracityLocations = listOf(
-        PeshawarLocation("hayatabad_1", "Hayatabad Phase 1", "حیات آباد فیز 1", 0.14f, 0.72f, "Bab-e-Peshawar Side", "باب پشاور سائیڈ"),
-        PeshawarLocation("hayatabad_6", "Hayatabad Phase 6", "حیات آباد فیز 6", 0.10f, 0.50f, "Shalman Park", "شلمان پارک"),
-        PeshawarLocation("karkhano", "Karkhano Market", "کارخانو مارکیٹ", 0.22f, 0.28f, "Jamrud Road", "جمرود روڈ"),
-        PeshawarLocation("university_road", "University Road", "یونیورسٹی روڈ", 0.37f, 0.45f, "University of Peshawar", "پشاور یونیورسٹی"),
-        PeshawarLocation("board_bazar", "Board Bazar", "بورڈ بازار", 0.46f, 0.62f, "BRT Station", "بی آر ٹی اسٹیشن"),
-        PeshawarLocation("town", "University Town", "یونیورسٹی ٹاؤن", 0.52f, 0.36f, "Cafes & Clinics", "ٹائون مارکیٹ"),
-        PeshawarLocation("saddar", "Saddar Bazar", "صدر بازار", 0.68f, 0.54f, "Deans Trade Centre", "ڈینز ٹریڈ سنٹر"),
-        PeshawarLocation("airport", "Peshawar Airport", "پشاور ایئرپورٹ", 0.64f, 0.78f, "Bacha Khan Intl", "باچا خان ایئرپورٹ"),
-        PeshawarLocation("qissa_khwani", "Qissa Khwani", "قصہ خوانی بازار", 0.86f, 0.44f, "Historic Old City", "قدیم شہر"),
-        PeshawarLocation("ring_road", "Ring Road Interchange", "رنگ روڈ انٹرچینج", 0.82f, 0.24f, "M-1 Access", "موٹروے ایم-1")
+        PeshawarLocation("hayatabad_1", "Hayatabad Phase 1", "حیات آباد فیز 1", 0.14f, 0.72f, "Bab-e-Peshawar Side", "باب پشاور سائیڈ", lat = 33.9942, lon = 71.4488),
+        PeshawarLocation("hayatabad_6", "Hayatabad Phase 6", "حیات آباد فیز 6", 0.10f, 0.50f, "Shalman Park", "شلمان پارک", lat = 33.9803, lon = 71.4190),
+        PeshawarLocation("karkhano", "Karkhano Market", "کارخانو مارکیٹ", 0.22f, 0.28f, "Jamrud Road", "جمرود روڈ", lat = 34.0108, lon = 71.4305),
+        PeshawarLocation("university_road", "University Road", "یونیورسٹی روڈ", 0.37f, 0.45f, "University of Peshawar", "پشاور یونیورسٹی", lat = 34.0066, lon = 71.4847),
+        PeshawarLocation("board_bazar", "Board Bazar", "بورڈ بازار", 0.46f, 0.62f, "BRT Station", "بی آر ٹی اسٹیشن", lat = 33.9988, lon = 71.4979),
+        PeshawarLocation("town", "University Town", "یونیورسٹی ٹاؤن", 0.52f, 0.36f, "Cafes & Clinics", "ٹائون مارکیٹ", lat = 34.0005, lon = 71.5030),
+        PeshawarLocation("saddar", "Saddar Bazar", "صدر بازار", 0.68f, 0.54f, "Deans Trade Centre", "ڈینز ٹریڈ سنٹر", lat = 34.0017, lon = 71.5453),
+        PeshawarLocation("airport", "Peshawar Airport", "پشاور ایئرپورٹ", 0.64f, 0.78f, "Bacha Khan Intl", "باچا خان ایئرپورٹ", lat = 33.9939, lon = 71.5146),
+        PeshawarLocation("qissa_khwani", "Qissa Khwani", "قصہ خوانی بازار", 0.86f, 0.44f, "Historic Old City", "قدیم شہر", lat = 34.0110, lon = 71.5735),
+        PeshawarLocation("ring_road", "Ring Road Interchange", "رنگ روڈ انٹرچینج", 0.82f, 0.24f, "M-1 Access", "موٹروے ایم-1", lat = 34.0285, lon = 71.5940),
+        PeshawarLocation("hayatabad_2", "Hayatabad Phase 2", "حیات آباد فیز 2", 0.13f, 0.65f, "Phase 2 Market", "فیز 2 مارکیٹ", lat = 33.9901, lon = 71.4380),
+        PeshawarLocation("hayatabad_3", "Hayatabad Phase 3", "حیات آباد فیز 3", 0.12f, 0.60f, "Phase 3 Chowk", "فیز 3 چوک", lat = 33.9885, lon = 71.4335),
+        PeshawarLocation("hayatabad_4", "Hayatabad Phase 4", "حیات آباد فیز 4", 0.11f, 0.56f, "Phase 4 Sector", "فیز 4 سیکٹر", lat = 33.9830, lon = 71.4290),
+        PeshawarLocation("hayatabad_5", "Hayatabad Phase 5", "حیات آباد فیز 5", 0.10f, 0.53f, "Phase 5 Hospital Road", "فیز 5 روڈ", lat = 33.9810, lon = 71.4240),
+        PeshawarLocation("hayatabad_7", "Hayatabad Phase 7", "حیات آباد فیز 7", 0.08f, 0.46f, "Phase 7 Terminal", "فیز 7 ٹرمینل", lat = 33.9722, lon = 71.4125),
+        PeshawarLocation("hmc_hospital", "HMC Hospital", "ایچ ایم سی ہسپتال", 0.13f, 0.57f, "Hayatabad Medical Complex", "حیات آباد میڈیکل کمپلیکس", lat = 33.9866, lon = 71.4326),
+        PeshawarLocation("haji_camp", "Haji Camp Adda", "حاجی کیمپ اڈہ", 0.89f, 0.36f, "GT Road Bus Terminal", "جی ٹی روڈ اڈہ", lat = 34.0177, lon = 71.5947),
+        PeshawarLocation("charsadda_adda", "Charsadda Adda", "چارسدہ اڈہ", 0.78f, 0.18f, "Charsadda Road Terminal", "چارسدہ روڈ اڈہ", lat = 34.0279, lon = 71.5762)
     )
 
     val cityToCityRoutes = listOf(
@@ -235,3 +251,65 @@ object PeshawarData {
         return (dist * 10).toInt().coerceAtLeast(18) / 10.0
     }
 }
+
+object DriverCommissionRules {
+    fun hasAnyFreeTrial(freeIntracityLeft: Int, freeCityToCityLeft: Int): Boolean =
+        freeIntracityLeft > 0 || freeCityToCityLeft > 0
+
+    fun isFreeRide(
+        isCityToCity: Boolean,
+        freeIntracityLeft: Int,
+        freeCityToCityLeft: Int
+    ): Boolean = if (isCityToCity) freeCityToCityLeft > 0 else freeIntracityLeft > 0
+
+    fun canGoOnline(
+        isApproved: Boolean,
+        isBlocked: Boolean,
+        walletBalancePkr: Int,
+        freeIntracityLeft: Int,
+        freeCityToCityLeft: Int
+    ): Boolean = isApproved && !isBlocked && (
+        hasAnyFreeTrial(freeIntracityLeft, freeCityToCityLeft) ||
+            walletBalancePkr >= PeshawarData.MIN_DRIVER_WALLET_PKR
+        )
+
+    fun canAcceptRide(
+        isCityToCity: Boolean,
+        walletBalancePkr: Int,
+        freeIntracityLeft: Int,
+        freeCityToCityLeft: Int
+    ): Boolean = isFreeRide(isCityToCity, freeIntracityLeft, freeCityToCityLeft) ||
+        walletBalancePkr >= PeshawarData.MIN_DRIVER_WALLET_PKR
+
+    fun commissionPercentForRide(
+        isCityToCity: Boolean,
+        freeIntracityLeft: Int,
+        freeCityToCityLeft: Int,
+        intracityPostTrialPercent: Int = PeshawarData.INTRACITY_COMMISSION_PERCENT,
+        cityToCityPostTrialPercent: Int = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+    ): Int {
+        if (isFreeRide(isCityToCity, freeIntracityLeft, freeCityToCityLeft)) return 0
+        return if (isCityToCity) cityToCityPostTrialPercent else intracityPostTrialPercent
+    }
+
+    fun calculateCommissionPkr(
+        farePkr: Int,
+        isCityToCity: Boolean,
+        freeIntracityLeft: Int,
+        freeCityToCityLeft: Int,
+        intracityPostTrialPercent: Int = PeshawarData.INTRACITY_COMMISSION_PERCENT,
+        cityToCityPostTrialPercent: Int = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+    ): Int {
+        val pct = commissionPercentForRide(
+            isCityToCity = isCityToCity,
+            freeIntracityLeft = freeIntracityLeft,
+            freeCityToCityLeft = freeCityToCityLeft,
+            intracityPostTrialPercent = intracityPostTrialPercent,
+            cityToCityPostTrialPercent = cityToCityPostTrialPercent
+        )
+        return ((farePkr * pct) / 100.0).toInt().coerceAtLeast(0)
+    }
+
+    fun generateTripStartPin(): String = (1000..9999).random().toString()
+}
+

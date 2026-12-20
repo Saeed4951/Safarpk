@@ -66,6 +66,7 @@ service cloud.firestore {
         data.activeRole in ['PASSENGER', 'DRIVER', 'ADMIN'] &&
         data.activeLanguage in ['en', 'ur'] &&
         data.darkMode is bool &&
+        (!('blocked' in data) || data.blocked is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -93,6 +94,8 @@ service cloud.firestore {
         data.blocked is bool &&
         data.avatarKey is string && data.avatarKey.size() >= 1 && data.avatarKey.size() <= 40 &&
         data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        (!('freeIntracityLeft' in data) || (data.freeIntracityLeft is int && data.freeIntracityLeft >= 0 && data.freeIntracityLeft <= 10)) &&
+        (!('freeCityToCityLeft' in data) || (data.freeCityToCityLeft is int && data.freeCityToCityLeft >= 0 && data.freeCityToCityLeft <= 3)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -100,6 +103,21 @@ service cloud.firestore {
     function isValidDriverContact(data) {
       return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
         data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 24 &&
+        (!('cnicNumber' in data) || (data.cnicNumber is string && data.cnicNumber.size() <= 30)) &&
+        (!('licenseNumber' in data) || (data.licenseNumber is string && data.licenseNumber.size() <= 30)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWalletTopUp(data) {
+      return data.driverUid is string && data.driverUid.size() >= 1 && data.driverUid.size() <= 128 &&
+        data.driverId is string && isValidId(data.driverId) &&
+        data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80 &&
+        data.amountPkr is int && data.amountPkr >= 100 && data.amountPkr <= 100000 &&
+        data.method in ['EASYPAISA', 'JAZZCASH'] &&
+        data.referenceTid is string && data.referenceTid.size() >= 4 && data.referenceTid.size() <= 40 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -132,6 +150,8 @@ service cloud.firestore {
         isValidPaymentMethod(data.paymentMethod) &&
         data.note is string && data.note.size() <= 400 &&
         data.passengerRating is int && data.passengerRating >= 0 && data.passengerRating <= 5 &&
+        (!('driverRating' in data) || (data.driverRating is int && data.driverRating >= 0 && data.driverRating <= 5)) &&
+        (!('startPin' in data) || (data.startPin is string && (data.startPin == '' || data.startPin.matches('^[0-9]{4}$')))) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -195,12 +215,15 @@ service cloud.firestore {
         incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'activeRole', 'activeLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming());
 
-      allow update: if isOwner(userId) &&
-        isValidId(userId) &&
+      allow update: if isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'activeRole', 'activeLanguage', 'darkMode', 'updatedAt']);
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['blocked', 'updatedAt'])) ||
+          (isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'activeRole', 'activeLanguage', 'darkMode', 'updatedAt']))
+        );
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -208,7 +231,7 @@ service cloud.firestore {
         allow get: if isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin());
         allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
 
-        allow create: if isOwner(userId) &&
+        allow create: if (isOwner(userId) || isAdmin()) &&
           isValidId(userId) &&
           isValidId(txId) &&
           incoming().keys().hasAll(['driverId', 'type', 'amountPkr', 'descriptionEn', 'descriptionUr', 'createdAt']) &&
@@ -259,8 +282,18 @@ service cloud.firestore {
         isValidId(driverId) &&
         incoming().ownerUid == request.auth.uid &&
         incoming().keys().hasAll(['ownerUid', 'name', 'vehicleCategory', 'vehicleModel', 'vehicleYear', 'vehiclePlate', 'rating', 'tripsCount', 'walletBalancePkr', 'totalCommissionPaidPkr', 'online', 'approved', 'blocked', 'avatarKey', 'city', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['ownerUid', 'name', 'vehicleCategory', 'vehicleModel', 'vehicleYear', 'vehiclePlate', 'rating', 'tripsCount', 'walletBalancePkr', 'totalCommissionPaidPkr', 'online', 'approved', 'blocked', 'avatarKey', 'city', 'createdAt', 'updatedAt']) &&
-        isValidDriver(incoming());
+        incoming().keys().hasOnly(['ownerUid', 'name', 'vehicleCategory', 'vehicleModel', 'vehicleYear', 'vehiclePlate', 'rating', 'tripsCount', 'walletBalancePkr', 'totalCommissionPaidPkr', 'online', 'approved', 'blocked', 'avatarKey', 'city', 'freeIntracityLeft', 'freeCityToCityLeft', 'createdAt', 'updatedAt']) &&
+        isValidDriver(incoming()) && (
+          isAdmin() || (
+            incoming().approved == false &&
+            incoming().blocked == false &&
+            incoming().online == false &&
+            incoming().walletBalancePkr == 0 &&
+            incoming().tripsCount == 0 &&
+            (!('freeIntracityLeft' in incoming()) || incoming().freeIntracityLeft == 10) &&
+            (!('freeCityToCityLeft' in incoming()) || incoming().freeCityToCityLeft == 3)
+          )
+        );
 
       allow update: if isSignedIn() &&
         isValidId(driverId) &&
@@ -269,10 +302,18 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt && (
           isAdmin() ||
           (existing().ownerUid == request.auth.uid &&
+            incoming().approved == existing().approved &&
+            incoming().blocked == existing().blocked &&
+            (!('freeIntracityLeft' in incoming()) ||
+              !('freeIntracityLeft' in existing()) ||
+              incoming().freeIntracityLeft <= existing().freeIntracityLeft) &&
+            (!('freeCityToCityLeft' in incoming()) ||
+              !('freeCityToCityLeft' in existing()) ||
+              incoming().freeCityToCityLeft <= existing().freeCityToCityLeft) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'vehicleCategory', 'vehicleModel', 'vehicleYear', 'vehiclePlate',
               'rating', 'tripsCount', 'walletBalancePkr', 'totalCommissionPaidPkr',
-              'online', 'approved', 'blocked', 'avatarKey', 'city', 'updatedAt'
+              'online', 'avatarKey', 'city', 'freeIntracityLeft', 'freeCityToCityLeft', 'updatedAt'
             ]))
         );
 
@@ -289,7 +330,7 @@ service cloud.firestore {
           isValidId(docId) &&
           incoming().ownerUid == request.auth.uid &&
           incoming().keys().hasAll(['ownerUid', 'phone', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerUid', 'phone', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerUid', 'phone', 'cnicNumber', 'licenseNumber', 'createdAt', 'updatedAt']) &&
           isValidDriverContact(incoming()) &&
           exists(/databases/$(database)/documents/drivers/$(driverId));
 
@@ -300,12 +341,43 @@ service cloud.firestore {
           incoming().ownerUid == existing().ownerUid &&
           incoming().createdAt == existing().createdAt &&
           (existing().ownerUid == request.auth.uid || isAdmin()) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'cnicNumber', 'licenseNumber', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidId(driverId) && isValidId(docId) && (
           existing().ownerUid == request.auth.uid || isAdmin()
         );
       }
+    }
+
+    // --- WALLET TOP-UP REQUESTS (EASYPAISA / JAZZCASH -> ADMIN APPROVAL) ---
+    match /wallet_topups/{topUpId} {
+      allow get: if isSignedIn() && isValidId(topUpId) && (
+        existing().driverUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.driverUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(topUpId) &&
+        incoming().driverUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['driverUid', 'driverId', 'driverName', 'amountPkr', 'method', 'referenceTid', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['driverUid', 'driverId', 'driverName', 'amountPkr', 'method', 'referenceTid', 'status', 'createdAt', 'updatedAt']) &&
+        isValidWalletTopUp(incoming()) &&
+        exists(/databases/$(database)/documents/drivers/$(incoming().driverId));
+
+      allow update: if isAdmin() &&
+        isValidId(topUpId) &&
+        isValidWalletTopUp(incoming()) &&
+        incoming().driverUid == existing().driverUid &&
+        incoming().driverId == existing().driverId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status == 'PENDING' &&
+        incoming().status in ['APPROVED', 'REJECTED'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(topUpId);
     }
 
     // --- RIDES ---
@@ -342,7 +414,7 @@ service cloud.firestore {
           'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',
           'acceptedDriverRating', 'acceptedDriverAvatar', 'acceptedDriverPhone',
           'acceptedFarePkr', 'commissionPkr', 'paymentMethod', 'note',
-          'passengerRating', 'createdAt', 'updatedAt'
+          'passengerRating', 'driverRating', 'startPin', 'createdAt', 'updatedAt'
         ]) &&
         isValidRide(incoming());
 
@@ -356,6 +428,10 @@ service cloud.firestore {
           (existing().passengerUid == request.auth.uid &&
             existing().status == 'COMPLETED' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['passengerRating', 'updatedAt'])) ||
+          // Action 1b: Assigned driver rates a completed ride (terminal state exception for rating only)
+          (existing().acceptedDriverUid == request.auth.uid &&
+            existing().status == 'COMPLETED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['driverRating', 'updatedAt'])) ||
           // Non-terminal actions
           (existing().status != 'COMPLETED' && existing().status != 'CANCELLED' && (
             // Action 2: Passenger accepts a bid or updates/cancels their own ride
@@ -364,7 +440,7 @@ service cloud.firestore {
                 'status', 'acceptedDriverUid', 'acceptedDriverId', 'acceptedDriverName',
                 'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',
                 'acceptedDriverRating', 'acceptedDriverAvatar', 'acceptedDriverPhone',
-                'acceptedFarePkr', 'commissionPkr', 'note', 'passengerRating', 'updatedAt'
+                'acceptedFarePkr', 'commissionPkr', 'note', 'passengerRating', 'startPin', 'updatedAt'
               ])) ||
             // Action 3: Driver directly accepts an OPEN ride
             (existing().status == 'OPEN' &&
@@ -374,7 +450,7 @@ service cloud.firestore {
                 'status', 'acceptedDriverUid', 'acceptedDriverId', 'acceptedDriverName',
                 'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',
                 'acceptedDriverRating', 'acceptedDriverAvatar', 'acceptedDriverPhone',
-                'acceptedFarePkr', 'commissionPkr', 'updatedAt'
+                'acceptedFarePkr', 'commissionPkr', 'startPin', 'updatedAt'
               ])) ||
             // Action 4: Assigned driver advances ride lifecycle
             (existing().acceptedDriverUid == request.auth.uid &&

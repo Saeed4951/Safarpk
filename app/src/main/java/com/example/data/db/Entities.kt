@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "app_config")
 data class AppConfigEntity(
     @PrimaryKey val id: Int = 1,
-    val commissionPercent: Int = 10,
+    val commissionPercent: Int = 8,
     val activeLanguage: String = "en",
     val isDarkMode: Boolean = false
 )
@@ -28,7 +28,9 @@ data class DriverEntity(
     val isApproved: Boolean,
     val isBlocked: Boolean,
     val avatarKey: String,
-    val city: String = "Peshawar"
+    val city: String = "Peshawar",
+    val freeIntracityLeft: Int = 10,
+    val freeCityToCityLeft: Int = 3
 )
 
 @Entity(tableName = "rides")
@@ -59,6 +61,8 @@ data class RideRequestEntity(
     val paymentMethod: String = "CASH",
     val note: String = "",
     val passengerRating: Int = 0,
+    val driverRating: Int = 0,
+    val startPin: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
 

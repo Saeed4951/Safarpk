@@ -167,6 +167,31 @@ test("Users: owner CRUD succeeds, cross-user read/write & shadow fields denied",
       updatedAt: new Date(Date.now() + 60000),
     })
   );
+
+  // User CANNOT self-unblock or toggle blocked field
+  await assertFails(
+    pDb.collection("users").doc(PASSENGER_UID).update({
+      blocked: true,
+      updatedAt: pastDate(400),
+    })
+  );
+  // Verified Admin CAN suspend/restore user account
+  const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(PASSENGER_UID).update({
+      blocked: true,
+      updatedAt: pastDate(300),
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(PASSENGER_UID).update({
+      blocked: false,
+      updatedAt: pastDate(200),
+    })
+  );
 });
 
 test("Config: signed-in can read, only verified admin can write (spoofed email rejected)", async () => {
@@ -216,31 +241,103 @@ test("Config: signed-in can read, only verified admin can write (spoofed email r
   );
 });
 
-test("Drivers & Private Contact: PII isolated, approved list query aligned", async () => {
+test("Drivers & Private Contact: zero-trust onboarding, CNIC/license PII isolated, admin approval", async () => {
   const dDb = testEnv.authenticatedContext(DRIVER_UID).firestore();
   const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
   const now = pastDate(5000);
 
-  await assertSucceeds(dDb.collection("drivers").doc("drv_1").set(sampleDriverPayload(DRIVER_UID, true)));
-  await assertSucceeds(dDb.collection("drivers").doc("drv_pending").set(sampleDriverPayload(DRIVER_UID, false)));
+  // Non-admin CANNOT self-approve, start online, or mint starting wallet balance
+  await assertFails(dDb.collection("drivers").doc("drv_cheat").set(sampleDriverPayload(DRIVER_UID, true)));
+  await assertFails(
+    dDb.collection("drivers").doc("drv_cheat_bal").set({
+      ...sampleDriverPayload(DRIVER_UID, false),
+      online: false,
+      walletBalancePkr: 5000,
+      tripsCount: 0,
+    })
+  );
+
+  // Non-admin registers pending driver with approved=false, online=false, walletBalancePkr=0, tripsCount=0, free trial 10/3
+  const pendingDriverPayload = {
+    ...sampleDriverPayload(DRIVER_UID, false),
+    online: false,
+    walletBalancePkr: 0,
+    totalCommissionPaidPkr: 0,
+    tripsCount: 0,
+    freeIntracityLeft: 10,
+    freeCityToCityLeft: 3,
+  };
+  await assertSucceeds(dDb.collection("drivers").doc("drv_pending").set(pendingDriverPayload));
+
+  // Non-admin CANNOT self-approve, unblock, or inflate free trial counters
+  await assertFails(
+    dDb.collection("drivers").doc("drv_pending").update({
+      approved: true,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    dDb.collection("drivers").doc("drv_cheat_trial").set({
+      ...pendingDriverPayload,
+      freeIntracityLeft: 10,
+      freeCityToCityLeft: 10,
+    })
+  );
+  // Decrementing free trial counter as ride completes succeeds; incrementing back fails
   await assertSucceeds(
-    dDb.collection("drivers").doc("drv_1").collection("private").doc("contact").set({
+    dDb.collection("drivers").doc("drv_pending").update({
+      freeIntracityLeft: 9,
+      tripsCount: 1,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    dDb.collection("drivers").doc("drv_pending").update({
+      freeIntracityLeft: 10,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Store private phone + CNIC + license
+  await assertSucceeds(
+    dDb.collection("drivers").doc("drv_pending").collection("private").doc("contact").set({
       ownerUid: DRIVER_UID,
       phone: "+92 301 5542198",
+      cnicNumber: "17301-1234567-1",
+      licenseNumber: "PEW-DRV-9981",
       createdAt: now,
       updatedAt: now,
     })
   );
 
-  // Passenger can query approved drivers, NOT unfiltered list or unapproved driver or PII contact
+  // Admin can create an approved driver directly and approve pending driver
+  await assertSucceeds(realAdminDb.collection("drivers").doc("drv_1").set({
+    ...sampleDriverPayload(ADMIN_UID, true),
+  }));
+  await assertSucceeds(
+    realAdminDb.collection("drivers").doc("drv_pending").update({
+      approved: true,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Create another unapproved driver to test read isolation
+  await assertSucceeds(dDb.collection("drivers").doc("drv_still_pending").set(pendingDriverPayload));
+
+  // Passenger can query approved drivers, NOT unfiltered list, unapproved driver, or private CNIC/license
   await assertSucceeds(pDb.collection("drivers").where("approved", "==", true).get());
   await assertFails(pDb.collection("drivers").get());
-  await assertFails(pDb.collection("drivers").doc("drv_pending").get());
-  await assertFails(pDb.collection("drivers").doc("drv_1").collection("private").doc("contact").get());
+  await assertFails(pDb.collection("drivers").doc("drv_still_pending").get());
+  await assertFails(pDb.collection("drivers").doc("drv_pending").collection("private").doc("contact").get());
 
-  // Driver owner can query own drivers & read own private contact
+  // Driver owner and verified Admin can read private contact (CNIC/License/Phone)
   await assertSucceeds(dDb.collection("drivers").where("ownerUid", "==", DRIVER_UID).get());
-  await assertSucceeds(dDb.collection("drivers").doc("drv_1").collection("private").doc("contact").get());
+  await assertSucceeds(dDb.collection("drivers").doc("drv_pending").collection("private").doc("contact").get());
+  await assertSucceeds(realAdminDb.collection("drivers").doc("drv_pending").collection("private").doc("contact").get());
 });
 
 test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & rating", async () => {
@@ -274,6 +371,27 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
   await assertSucceeds(
     pDb.collection("bids").doc("bid_1").update({ status: "ACCEPTED", updatedAt: pastDate(1000) })
   );
+  // Invalid non-4-digit startPin rejected
+  await assertFails(
+    pDb.collection("rides").doc("ride_1").update({
+      status: "ACCEPTED",
+      acceptedDriverUid: DRIVER_UID,
+      acceptedDriverId: "drv_1",
+      acceptedDriverName: "Tariq Khan",
+      acceptedDriverPlate: "PEW-4821",
+      acceptedDriverModel: "Toyota Corolla GLi (White)",
+      acceptedDriverYear: 2021,
+      acceptedDriverRating: 4.9,
+      acceptedDriverAvatar: "avatar_1",
+      acceptedDriverPhone: "+92 301 5542198",
+      acceptedFarePkr: 450,
+      commissionPkr: 45,
+      startPin: "abc",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Passenger accepts bid & sets valid 4-digit startPin
   await assertSucceeds(
     pDb.collection("rides").doc("ride_1").update({
       status: "ACCEPTED",
@@ -288,6 +406,7 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
       acceptedDriverPhone: "+92 301 5542198",
       acceptedFarePkr: 450,
       commissionPkr: 45,
+      startPin: "4829",
       updatedAt: pastDate(1000),
     })
   );
@@ -332,6 +451,19 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
       updatedAt: pastDate(100),
     })
   );
+  // Assigned driver can rate passenger on COMPLETED ride; outsider cannot
+  await assertFails(
+    otherDb.collection("rides").doc("ride_1").update({
+      driverRating: 1,
+      updatedAt: pastDate(50),
+    })
+  );
+  await assertSucceeds(
+    dDb.collection("rides").doc("ride_1").update({
+      driverRating: 5,
+      updatedAt: pastDate(50),
+    })
+  );
 });
 
 test("Wallet transactions: strictly scoped to owner user subcollection", async () => {
@@ -360,3 +492,81 @@ test("Wallet transactions: strictly scoped to owner user subcollection", async (
     })
   );
 });
+
+test("Wallet top-ups: driver submits PENDING, non-admin blocked from approving, admin approves & credits ledger", async () => {
+  const dDb = testEnv.authenticatedContext(DRIVER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const now = pastDate(5000);
+
+  // Driver registers a pending driver record first
+  await assertSucceeds(dDb.collection("drivers").doc("drv_topup").set({
+    ...sampleDriverPayload(DRIVER_UID, false),
+    online: false,
+    walletBalancePkr: 0,
+    totalCommissionPaidPkr: 0,
+    tripsCount: 0,
+  }));
+
+  // Driver submits EasyPaisa top-up request as PENDING
+  await assertSucceeds(dDb.collection("wallet_topups").doc("top_1").set({
+    driverUid: DRIVER_UID,
+    driverId: "drv_topup",
+    driverName: "Tariq Khan",
+    amountPkr: 1000,
+    method: "EASYPAISA",
+    referenceTid: "EP84920144",
+    status: "PENDING",
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  // Driver CANNOT self-approve top-up or create pre-APPROVED request
+  await assertFails(dDb.collection("wallet_topups").doc("top_cheat").set({
+    driverUid: DRIVER_UID,
+    driverId: "drv_topup",
+    driverName: "Tariq Khan",
+    amountPkr: 5000,
+    method: "JAZZCASH",
+    referenceTid: "JC11122233",
+    status: "APPROVED",
+    createdAt: now,
+    updatedAt: now,
+  }));
+  await assertFails(dDb.collection("wallet_topups").doc("top_1").update({
+    status: "APPROVED",
+    reviewedBy: DRIVER_UID,
+    updatedAt: pastDate(1000),
+  }));
+
+  // Outsider cannot read driver's top-up request
+  await assertFails(otherDb.collection("wallet_topups").doc("top_1").get());
+  await assertSucceeds(dDb.collection("wallet_topups").where("driverUid", "==", DRIVER_UID).get());
+
+  // Verified Admin approves top-up and writes TOP_UP transaction in driver's wallet ledger
+  await assertSucceeds(realAdminDb.collection("wallet_topups").doc("top_1").update({
+    status: "APPROVED",
+    reviewedBy: ADMIN_UID,
+    updatedAt: pastDate(1000),
+  }));
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(DRIVER_UID).collection("wallet_transactions").doc("tx_top_1").set({
+      driverId: "drv_topup",
+      type: "TOP_UP",
+      amountPkr: 1000,
+      descriptionEn: "EasyPaisa Top-Up Approved (EP84920144)",
+      descriptionUr: "ایزی پیسہ بیلنس منظور",
+      createdAt: pastDate(500),
+    })
+  );
+  // Cannot re-update already APPROVED top-up
+  await assertFails(realAdminDb.collection("wallet_topups").doc("top_1").update({
+    status: "REJECTED",
+    reviewedBy: ADMIN_UID,
+    updatedAt: pastDate(200),
+  }));
+});
+

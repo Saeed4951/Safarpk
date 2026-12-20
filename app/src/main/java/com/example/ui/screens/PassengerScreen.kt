@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,8 +47,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MyLocation
@@ -56,12 +65,16 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -76,11 +89,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +119,8 @@ import com.example.data.db.BidEntity
 import com.example.data.db.DriverEntity
 import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
+import com.example.data.maps.DeviceLocationHelper
+import com.example.data.maps.GpsLocationResult
 import com.example.localization.AppStrings
 import com.example.model.BidStatus
 import com.example.model.CityRoute
@@ -122,6 +140,8 @@ import com.example.ui.components.VehicleIllustration
 import com.example.ui.components.WhatsAppGreen
 import com.example.ui.components.openPhoneDialer
 import com.example.ui.components.openWhatsAppChat
+import com.example.ui.components.shareLiveTripText
+import com.example.ui.util.RideAlertHelper
 import com.example.ui.theme.SafarAmber
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
@@ -153,7 +173,6 @@ fun PassengerScreen(
     onApplyPromo: (String) -> Unit,
     onClearPromo: () -> Unit,
     onRequestRide: () -> Unit,
-    onSimulateBids: (RideRequestEntity) -> Unit,
     onAcceptBid: (BidEntity) -> Unit,
     onDeclineBid: (Long) -> Unit,
     onCancelRide: (Long, String) -> Unit,
@@ -161,14 +180,94 @@ fun PassengerScreen(
     onRateRide: (Long, Int) -> Unit,
     onBookAgain: (RideRequestEntity) -> Unit,
     onSendMessage: (Long, String) -> Unit,
+    isAccountSuspended: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     var selectingField by remember { mutableStateOf<String?>(null) } // "pickup", "dropoff", "city"
     var mapTapSetsDropoff by remember { mutableStateOf(false) }
     var showChatSheet by remember { mutableStateOf(false) }
     var showSafetySheet by remember { mutableStateOf(false) }
     var cancelTargetRideId by remember { mutableStateOf<Long?>(null) }
     var viewingProfile by remember { mutableStateOf<DriverProfileInfo?>(null) }
+    var isLocatingGps by remember { mutableStateOf(false) }
+    var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
+    var showOpenLocationSettings by remember { mutableStateOf(false) }
+
+    fun fetchAndApplyGpsPickup() {
+        if (isLocatingGps) return
+        isLocatingGps = true
+        gpsStatusMessage = null
+        showOpenLocationSettings = false
+        coroutineScope.launch {
+            when (val result = DeviceLocationHelper.fetchCurrentPickupLocation(context)) {
+                is GpsLocationResult.Success -> {
+                    onSetPickup(result.location)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    gpsStatusMessage = if (strings.isUrdu) {
+                        "لائیو لوکیشن سیٹ ہو گئی: ${result.location.nameUr}"
+                    } else {
+                        "GPS pickup set: ${result.location.nameEn}"
+                    }
+                }
+                GpsLocationResult.PermissionDenied -> {
+                    gpsStatusMessage = if (strings.isUrdu) {
+                        "براہِ کرم لوکیشن کی اجازت دیں یا نقشے پر جگہ منتخب کریں"
+                    } else {
+                        "Please allow location permission or pick an area on the map"
+                    }
+                }
+                GpsLocationResult.GpsDisabled -> {
+                    showOpenLocationSettings = true
+                    gpsStatusMessage = if (strings.isUrdu) {
+                        "فون کا GPS بند ہے۔ لوکیشن آن کریں"
+                    } else {
+                        "Device GPS is off. Turn on Location to use live pickup"
+                    }
+                }
+                GpsLocationResult.Unavailable -> {
+                    gpsStatusMessage = if (strings.isUrdu) {
+                        "ابھی GPS سگنل نہیں ملا۔ باہر جائیں یا علاقہ منتخب کریں"
+                    } else {
+                        "Could not get GPS signal right now. Try again or pick manually"
+                    }
+                }
+            }
+            isLocatingGps = false
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            fetchAndApplyGpsPickup()
+        } else {
+            gpsStatusMessage = if (strings.isUrdu) {
+                "لوکیشن کی اجازت مسترد ہوئی۔ علاقہ لسٹ یا نقشے سے منتخب کریں"
+            } else {
+                "Location permission denied. You can still pick on the map"
+            }
+        }
+    }
+
+    fun onUseGpsClicked() {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (DeviceLocationHelper.hasLocationPermission(context)) {
+            fetchAndApplyGpsPickup()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
 
     if (activeTab == 1) {
         PassengerHistoryTab(
@@ -194,6 +293,33 @@ fun PassengerScreen(
     val incomingBids = remember(activeRide, allBids) {
         if (activeRide == null) emptyList()
         else allBids.filter { it.rideId == activeRide.id && it.status == BidStatus.PENDING.name }
+    }
+
+    val realOnlineDriversInCat = remember(drivers, draft.selectedCategory, draft.isCityToCity) {
+        drivers.count {
+            it.isApproved && !it.isBlocked && it.isOnline &&
+                com.example.model.DriverCommissionRules.canAcceptRide(
+                    isCityToCity = draft.isCityToCity,
+                    walletBalancePkr = it.walletBalancePkr,
+                    freeIntracityLeft = it.freeIntracityLeft,
+                    freeCityToCityLeft = it.freeCityToCityLeft
+                ) &&
+                it.vehicleCategory == draft.selectedCategory.id
+        }
+    }
+
+    val seenBidIds = remember(activeRide?.id) { mutableSetOf<Long>() }
+    LaunchedEffect(incomingBids.map { it.id }) {
+        val currentIds = incomingBids.map { it.id }
+        if (seenBidIds.isEmpty() && currentIds.isNotEmpty()) {
+            seenBidIds.addAll(currentIds)
+            return@LaunchedEffect
+        }
+        val brandNew = currentIds.filter { it !in seenBidIds }
+        if (brandNew.isNotEmpty()) {
+            seenBidIds.addAll(brandNew)
+            RideAlertHelper.playNewBidPing()
+        }
     }
 
     LazyColumn(
@@ -237,6 +363,9 @@ fun PassengerScreen(
                     isUrdu = strings.isUrdu,
                     isSearchingDrivers = activeRide?.status == RideStatus.OPEN.name,
                     selectedCategory = draft.selectedCategory,
+                    routeResult = draft.liveRoute,
+                    isLoadingRoute = draft.isLoadingRoute,
+                    onlineDriversCount = realOnlineDriversInCat,
                     onLocationTap = { loc ->
                         if (mapTapSetsDropoff) onSetDropoff(loc) else onSetPickup(loc)
                         mapTapSetsDropoff = !mapTapSetsDropoff
@@ -244,6 +373,38 @@ fun PassengerScreen(
                 )
             } else {
                 CityToCityBanner(route = draft.cityRoute, isUrdu = strings.isUrdu)
+            }
+        }
+
+        // Account suspended warning banner (fake booking protection)
+        if (isAccountSuspended) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SafarRed.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, SafarRed, RoundedCornerShape(16.dp))
+                        .testTag("passenger_suspended_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, tint = SafarRed)
+                        Text(
+                            text = if (strings.isUrdu) {
+                                "آپ کا اکاؤنٹ ایڈمن کی طرف سے معطل کر دیا گیا ہے۔ نئی بکنگ نہیں ہو سکتی۔"
+                            } else {
+                                "Your account is suspended by Admin. New ride bookings are disabled."
+                            },
+                            color = SafarRed,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
         }
 
@@ -262,12 +423,22 @@ fun PassengerScreen(
         if (activeRide != null) {
             item {
                 if (activeRide.status == RideStatus.OPEN.name) {
+                    val onlineForRide = drivers.count {
+                        it.isApproved && !it.isBlocked && it.isOnline &&
+                            com.example.model.DriverCommissionRules.canAcceptRide(
+                                isCityToCity = activeRide.isCityToCity,
+                                walletBalancePkr = it.walletBalancePkr,
+                                freeIntracityLeft = it.freeIntracityLeft,
+                                freeCityToCityLeft = it.freeCityToCityLeft
+                            ) &&
+                            it.vehicleCategory == activeRide.vehicleCategory
+                    }
                     WaitingAndBidsCard(
                         ride = activeRide,
                         bids = incomingBids,
                         drivers = drivers,
+                        onlineDriversCount = onlineForRide,
                         strings = strings,
-                        onSimulateBids = { onSimulateBids(activeRide) },
                         onViewProfile = { profile -> viewingProfile = profile },
                         onAcceptBid = onAcceptBid,
                         onDeclineBid = onDeclineBid,
@@ -305,13 +476,23 @@ fun PassengerScreen(
                 }
             }
         } else {
-            // Quick Saved Favorite Places (intracity only)
+            // Quick Peshawar Landmarks (intracity) OR Quick Intercity Routes (city-to-city)
             if (!draft.isCityToCity) {
                 item {
                     SavedFavoritePlacesRow(
                         strings = strings,
+                        currentPickupId = draft.pickup.id,
                         currentDropoffId = draft.dropoff.id,
+                        onPickPickup = onSetPickup,
                         onPickDropoff = onSetDropoff
+                    )
+                }
+            } else {
+                item {
+                    QuickCityRoutesRow(
+                        strings = strings,
+                        currentRouteId = draft.cityRoute.id,
+                        onSelectRoute = onSetCityRoute
                     )
                 }
             }
@@ -325,41 +506,128 @@ fun PassengerScreen(
                     shadowElevation = 2.dp
                 ) {
                     if (!draft.isCityToCity) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                LocationSelectorRow(
-                                    label = strings.pickupLabel,
-                                    value = if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn,
-                                    dotColor = SafarEmeraldVibrant,
-                                    onClick = { selectingField = "pickup" },
-                                    modifier = Modifier.testTag("pickup_selector")
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant
-                                )
-                                LocationSelectorRow(
-                                    label = strings.dropoffLabel,
-                                    value = if (strings.isUrdu) draft.dropoff.nameUr else draft.dropoff.nameEn,
-                                    dotColor = SafarRed,
-                                    onClick = { selectingField = "dropoff" },
-                                    modifier = Modifier.testTag("dropoff_selector")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    LocationSelectorRow(
+                                        label = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) {
+                                            if (strings.isUrdu) "پک اپ • لائیو GPS" else "Pickup • Live GPS"
+                                        } else strings.pickupLabel,
+                                        value = if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn,
+                                        dotColor = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) SafarSky else SafarEmeraldVibrant,
+                                        onClick = { selectingField = "pickup" },
+                                        modifier = Modifier.testTag("pickup_selector")
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant
+                                    )
+                                    LocationSelectorRow(
+                                        label = strings.dropoffLabel,
+                                        value = if (strings.isUrdu) draft.dropoff.nameUr else draft.dropoff.nameEn,
+                                        dotColor = SafarRed,
+                                        onClick = { selectingField = "dropoff" },
+                                        modifier = Modifier.testTag("dropoff_selector")
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onSwapLocations,
+                                    modifier = Modifier.testTag("swap_locations_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapVert,
+                                        contentDescription = stringResource(R.string.cd_swap_locations),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            // One-tap real GPS pickup button (48.dp touch target)
+                            OutlinedButton(
+                                onClick = { onUseGpsClicked() },
+                                enabled = !isLocatingGps,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("use_gps_pickup_button")
+                            ) {
+                                if (isLocatingGps) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = stringResource(R.string.cd_use_gps_location),
+                                        tint = SafarSky,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = when {
+                                        isLocatingGps -> if (strings.isUrdu) "GPS لوکیشن تلاش کی جا رہی ہے..." else "Finding your GPS location..."
+                                        DeviceLocationHelper.isGpsLocation(draft.pickup) -> if (strings.isUrdu) "میری GPS لوکیشن دوبارہ اپ ڈیٹ کریں" else "Refresh My GPS Pickup"
+                                        else -> if (strings.isUrdu) "میری موجودہ GPS لوکیشن استعمال کریں" else "Use My Current GPS Location"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
                                 )
                             }
-                            IconButton(
-                                onClick = onSwapLocations,
-                                modifier = Modifier.testTag("swap_locations_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapVert,
-                                    contentDescription = stringResource(R.string.cd_swap_locations),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+
+                            if (gpsStatusMessage != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = gpsStatusMessage!!,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (showOpenLocationSettings) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = SafarEmerald,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clickable {
+                                                    runCatching {
+                                                        context.startActivity(
+                                                            Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                                .testTag("open_gps_settings_button")
+                                        ) {
+                                            Text(
+                                                text = if (strings.isUrdu) "GPS آن کریں" else "Settings",
+                                                color = SafarLime,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -519,6 +787,65 @@ fun PassengerScreen(
         }
     }
 
+    // Automatic 5-star rating popup after a completed ride
+    var dismissedRateRideId by remember { mutableStateOf<Long?>(null) }
+    if (unratedCompletedRide != null && dismissedRateRideId != unratedCompletedRide.id) {
+        var popupStars by remember(unratedCompletedRide.id) { mutableIntStateOf(5) }
+        AlertDialog(
+            onDismissRequest = { dismissedRateRideId = unratedCompletedRide.id },
+            title = {
+                Text(
+                    text = if (strings.isUrdu) "اپنا سفر ریٹ کریں" else "Rate Your Driver",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${unratedCompletedRide.acceptedDriverName ?: "Driver"} • Rs ${unratedCompletedRide.acceptedFarePkr ?: unratedCompletedRide.offeredFarePkr}",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row {
+                        for (i in 1..5) {
+                            IconButton(
+                                onClick = { popupStars = i },
+                                modifier = Modifier.testTag("passenger_rate_popup_star_$i")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = "$i stars",
+                                    tint = if (i <= popupStars) SafarAmber else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRateRide(unratedCompletedRide.id, popupStars)
+                        dismissedRateRideId = unratedCompletedRide.id
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarEmerald),
+                    modifier = Modifier.testTag("passenger_rate_popup_submit")
+                ) {
+                    Text(strings.submitRating, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dismissedRateRideId = unratedCompletedRide.id }) {
+                    Text(if (strings.isUrdu) "بعد میں" else "Later")
+                }
+            }
+        )
+    }
+
     // Full Driver Profile Bottom Sheet (WhatsApp unlocked ONLY after accepting)
     viewingProfile?.let { profile ->
         DriverProfileBottomSheet(
@@ -546,8 +873,22 @@ fun PassengerScreen(
     // Pakistan Safety SOS & Share Trip Sheet
     if (showSafetySheet && activeRide != null) {
         val clipboard = LocalClipboardManager.current
-        val context = LocalContext.current
         var copied by remember { mutableStateOf(false) }
+        val shareCd = stringResource(R.string.cd_share_live_trip)
+        val copyCd = stringResource(R.string.cd_copy_trip_details)
+        val mapLink = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) {
+            "\nPickup Pin: https://www.openstreetmap.org/?mlat=${draft.pickup.lat}&mlon=${draft.pickup.lon}#map=16/${draft.pickup.lat}/${draft.pickup.lon}"
+        } else ""
+        val liveTripShareText = buildString {
+            append("SafarPK Live Trip Alert\n")
+            append("Driver: ${activeRide.acceptedDriverName ?: "Driver"}")
+            if (!activeRide.acceptedDriverPlate.isNullOrBlank()) append(" (${activeRide.acceptedDriverPlate})")
+            append("\n")
+            if (!activeRide.acceptedDriverModel.isNullOrBlank()) append("Vehicle: ${activeRide.acceptedDriverModel}\n")
+            append("Route: ${activeRide.pickupArea} → ${activeRide.dropoffArea}\n")
+            append("Agreed Fare: Rs ${activeRide.acceptedFarePkr ?: activeRide.offeredFarePkr}")
+            append(mapLink)
+        }
         ModalBottomSheet(onDismissRequest = { showSafetySheet = false }) {
             Column(
                 modifier = Modifier
@@ -573,23 +914,73 @@ fun PassengerScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Text(
+                            text = "${strings.pkrPrefix} ${activeRide.acceptedFarePkr ?: activeRide.offeredFarePkr}",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = SafarEmeraldVibrant
+                        )
                     }
+                }
+                val waShareUrl = "https://www.openstreetmap.org/?mlat=${draft.pickup.lat}&mlon=${draft.pickup.lon}#map=15/${draft.pickup.lat}/${draft.pickup.lon}"
+                val sosFullText = if (liveTripShareText.contains("openstreetmap.org")) liveTripShareText else "$liveTripShareText\nLive Map: $waShareUrl"
+                Button(
+                    onClick = {
+                        val opened = com.example.ui.components.openWhatsAppWithText(context, sosFullText)
+                        if (!opened) {
+                            clipboard.setText(AnnotatedString(sosFullText))
+                            copied = true
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("safety_whatsapp_sos_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (strings.isUrdu) "واٹس ایپ پر لائیو سفر بھیجیں" else "Send Driver & Trip via WhatsApp",
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
-                            clipboard.setText(
-                                AnnotatedString("SafarPK Live Trip: ${activeRide.acceptedDriverName} (${activeRide.acceptedDriverPlate}) | ${activeRide.pickupArea} -> ${activeRide.dropoffArea} | Rs ${activeRide.acceptedFarePkr ?: activeRide.offeredFarePkr}")
+                            val shared = shareLiveTripText(
+                                context = context,
+                                subject = if (strings.isUrdu) "SafarPK لائیو سفر کی تفصیل" else "SafarPK Live Trip Details",
+                                text = sosFullText
                             )
-                            copied = true
+                            if (!shared) {
+                                clipboard.setText(AnnotatedString(sosFullText))
+                                copied = true
+                            }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("safety_share_trip_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SafarEmerald)
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Share, contentDescription = shareCd, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.shareTripBtn, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(sosFullText))
+                            copied = true
+                        },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("safety_copy_trip_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = copyCd, modifier = Modifier.size(16.dp))
                     }
                 }
                 if (copied) {
@@ -1528,32 +1919,59 @@ private fun FareBiddingCard(
 @Composable
 private fun SavedFavoritePlacesRow(
     strings: AppStrings,
+    currentPickupId: String,
     currentDropoffId: String,
+    onPickPickup: (PeshawarLocation) -> Unit,
     onPickDropoff: (PeshawarLocation) -> Unit
 ) {
-    val favorites = remember(strings) {
+    var pickModeIsPickup by remember { mutableStateOf(false) }
+    val landmarkIds = remember {
         listOf(
-            Triple(strings.favHome, Icons.Rounded.Home, PeshawarData.intracityLocations[0]), // Hayatabad Phase 1
-            Triple(strings.favWork, Icons.Rounded.Work, PeshawarData.intracityLocations[6]), // Saddar Bazar
-            Triple(strings.favUniversity, Icons.Rounded.School, PeshawarData.intracityLocations[3]), // University Road
-            Triple(strings.favAirport, Icons.Rounded.FlightTakeoff, PeshawarData.intracityLocations[7]) // Peshawar Airport
+            "hayatabad_1", "hayatabad_2", "hayatabad_3", "hayatabad_4",
+            "hayatabad_5", "hayatabad_6", "hayatabad_7",
+            "university_road", "saddar", "karkhano", "hmc_hospital",
+            "airport", "haji_camp", "charsadda_adda", "ring_road"
         )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = strings.favPlacesTitle,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val landmarks = remember {
+        landmarkIds.mapNotNull { id -> PeshawarData.intracityLocations.firstOrNull { it.id == id } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (strings.isUrdu) "پشاور کے مشہور مقامات (ایک کلک)" else "Peshawar Quick Landmarks",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = pickModeIsPickup,
+                    onClick = { pickModeIsPickup = true },
+                    label = { Text(if (strings.isUrdu) "پک اپ" else "Pickup", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.testTag("landmark_mode_pickup")
+                )
+                FilterChip(
+                    selected = !pickModeIsPickup,
+                    onClick = { pickModeIsPickup = false },
+                    label = { Text(if (strings.isUrdu) "منزل" else "Drop-off", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.testTag("landmark_mode_dropoff")
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            favorites.forEach { (label, icon, location) ->
-                val isSelected = currentDropoffId == location.id
+            landmarks.forEach { location ->
+                val isSelected = if (pickModeIsPickup) currentPickupId == location.id else currentDropoffId == location.id
+                val label = if (strings.isUrdu) location.nameUr else location.nameEn
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (isSelected) SafarEmerald else MaterialTheme.colorScheme.surface,
@@ -1567,7 +1985,9 @@ private fun SavedFavoritePlacesRow(
                             shape = RoundedCornerShape(50)
                         )
                         .clip(RoundedCornerShape(50))
-                        .clickable { onPickDropoff(location) }
+                        .clickable {
+                            if (pickModeIsPickup) onPickPickup(location) else onPickDropoff(location)
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1575,7 +1995,14 @@ private fun SavedFavoritePlacesRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = icon,
+                            imageVector = when (location.id) {
+                                "airport" -> Icons.Rounded.FlightTakeoff
+                                "hmc_hospital" -> Icons.Rounded.LocalHospital
+                                "university_road" -> Icons.Rounded.School
+                                "haji_camp", "charsadda_adda" -> Icons.Rounded.DirectionsBus
+                                "saddar", "karkhano" -> Icons.Rounded.Store
+                                else -> Icons.Rounded.Place
+                            },
                             contentDescription = label,
                             tint = if (isSelected) SafarLime else SafarEmerald,
                             modifier = Modifier.size(16.dp)
@@ -1594,18 +2021,93 @@ private fun SavedFavoritePlacesRow(
 }
 
 @Composable
+private fun QuickCityRoutesRow(
+    strings: AppStrings,
+    currentRouteId: String,
+    onSelectRoute: (CityRoute) -> Unit
+) {
+    val quickIds = remember {
+        listOf("pew_isb", "pew_mardan", "pew_nowshera", "pew_swat", "pew_charsadda", "pew_kohat")
+    }
+    val quickRoutes = remember {
+        quickIds.mapNotNull { id -> PeshawarData.cityToCityRoutes.firstOrNull { it.id == id } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = if (strings.isUrdu) "پشاور سے مشہور روٹس" else "Quick Routes from Peshawar",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            quickRoutes.forEach { route ->
+                val isSelected = currentRouteId == route.id
+                val destLabel = if (strings.isUrdu) route.toUr else route.toEn
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isSelected) SafarEmerald else MaterialTheme.colorScheme.surface,
+                    shadowElevation = 1.dp,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("quick_city_${route.id}")
+                        .border(
+                            width = 1.dp,
+                            color = if (isSelected) SafarEmerald else MaterialTheme.colorScheme.outlineVariant,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onSelectRoute(route) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationCity,
+                            contentDescription = destLabel,
+                            tint = if (isSelected) SafarLime else SafarEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = destLabel,
+                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun WaitingAndBidsCard(
     ride: RideRequestEntity,
     bids: List<BidEntity>,
     drivers: List<DriverEntity>,
+    onlineDriversCount: Int,
     strings: AppStrings,
-    onSimulateBids: () -> Unit,
     onViewProfile: (DriverProfileInfo) -> Unit,
     onAcceptBid: (BidEntity) -> Unit,
     onDeclineBid: (Long) -> Unit,
     onCancelRide: () -> Unit
 ) {
     val category = VehicleCategory.fromId(ride.vehicleCategory)
+    var bidSort by remember { mutableStateOf("PRICE") } // PRICE, RATING, ETA
+    val sortedBids = remember(bids, bidSort) {
+        when (bidSort) {
+            "RATING" -> bids.sortedByDescending { it.driverRating }
+            "ETA" -> bids.sortedBy { it.etaMinutes }
+            else -> bids.sortedBy { it.offeredFarePkr }
+        }
+    }
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -1642,28 +2144,30 @@ private fun WaitingAndBidsCard(
                 trackColor = SafarLime.copy(alpha = 0.3f)
             )
 
-            Text(
-                text = strings.waitingSubtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onSimulateBids,
-                    modifier = Modifier.weight(1f).testTag("simulate_bids_button"),
-                    shape = RoundedCornerShape(12.dp)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (onlineDriversCount > 0) SafarLime.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.simulateBids, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (onlineDriversCount > 0) {
+                            if (strings.isUrdu) "$onlineDriversCount آن لائن ڈرائیور دستیاب" else "$onlineDriversCount online verified drivers"
+                        } else {
+                            if (strings.isUrdu) "کوئی آن لائن ڈرائیور دستیاب نہیں" else "Waiting for online drivers"
+                        },
+                        color = if (onlineDriversCount > 0) SafarLimeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
                 OutlinedButton(
                     onClick = onCancelRide,
-                    modifier = Modifier.testTag("cancel_ride_button"),
+                    modifier = Modifier.height(48.dp).testTag("cancel_ride_button"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
                 ) {
@@ -1671,14 +2175,35 @@ private fun WaitingAndBidsCard(
                 }
             }
 
-            if (bids.isNotEmpty()) {
+            if (sortedBids.isNotEmpty()) {
                 HorizontalDivider()
                 Text(
-                    text = "${strings.incomingOffersTitle} (${bids.size})",
+                    text = "${strings.incomingOffersTitle} (${sortedBids.size})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold
                 )
-                bids.forEach { bid ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "PRICE" to (if (strings.isUrdu) "کم کرایہ" else "Lowest Price"),
+                        "RATING" to (if (strings.isUrdu) "بہترین ریٹنگ" else "Top Rating"),
+                        "ETA" to (if (strings.isUrdu) "قریبی فاصلہ" else "Nearest")
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = bidSort == key,
+                            onClick = { bidSort = key },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SafarEmerald,
+                                selectedLabelColor = SafarLime
+                            ),
+                            modifier = Modifier.testTag("bid_sort_${key.lowercase()}")
+                        )
+                    }
+                }
+                sortedBids.forEach { bid ->
                     val matchedDriver = drivers.firstOrNull { it.id == bid.driverId }
                     DriverBidOfferItem(
                         bid = bid,
@@ -1912,6 +2437,54 @@ private fun ActiveRideTrackingCard(
             // Live step-by-step trip progress track
             TripProgressStepper(status = ride.status, strings = strings)
 
+            // 4-Digit Security Start PIN (visible before trip starts)
+            if (ride.startPin.isNotBlank() &&
+                (ride.status == RideStatus.ACCEPTED.name || ride.status == RideStatus.ARRIVED.name)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SafarLime.copy(alpha = 0.25f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.5.dp, SafarEmerald, RoundedCornerShape(16.dp))
+                        .testTag("passenger_start_pin_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isUrdu) "سفر شروع کرنے کا خفیہ پن" else "Trip Start PIN",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                color = SafarEmerald
+                            )
+                            Text(
+                                text = if (strings.isUrdu) "گاڑی میں بیٹھنے کے بعد ڈرائیور کو بتائیں" else "Share with driver only after boarding",
+                                fontSize = 10.sp,
+                                color = SafarLimeInk
+                            )
+                        }
+                        Surface(shape = RoundedCornerShape(12.dp), color = SafarEmerald) {
+                            Text(
+                                text = ride.startPin,
+                                color = SafarLime,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 4.sp,
+                                modifier = Modifier
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .testTag("passenger_start_pin_value")
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -2099,15 +2672,20 @@ private fun ActiveRideTrackingCard(
                         fontSize = 12.sp
                     )
                 }
-                OutlinedButton(
+                Button(
                     onClick = onOpenSafety,
-                    modifier = Modifier.testTag("safety_sos_button"),
+                    modifier = Modifier.height(48.dp).testTag("safety_sos_button"),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarRed, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
                     Icon(Icons.Rounded.Shield, contentDescription = strings.safetySosBtn, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text(strings.safetySosBtn, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (strings.isUrdu) "SOS / شیئر" else "SOS",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
             if (contactHint != null) {
