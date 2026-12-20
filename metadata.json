@@ -1,0 +1,6 @@
+{
+  "name": "SafarPK",
+  "description": "Lightweight Pakistan ride-hailing app (inDrive-style) covering all KPK (including Kurram), Islamabad, Rawalpindi, Lahore & Sargodha with English/Urdu RTL, Dark Mode, original car photos, driver profiles & WhatsApp after accept, fare bidding, live chat, driver wallet, and admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

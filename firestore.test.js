@@ -1,0 +1,362 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const PASSENGER_UID = "passenger_123";
+const DRIVER_UID = "driver_456";
+const OTHER_UID = "other_789";
+const ADMIN_UID = "admin_001";
+const ADMIN_EMAIL = "saeedlkurram@gmail.com";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function pastDate(msAgo = 5000) {
+  return new Date(Date.now() - msAgo);
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) await testEnv.cleanup();
+});
+
+beforeEach(async () => {
+  if (testEnv) await testEnv.clearFirestore();
+});
+
+function sampleRidePayload(passengerUid = PASSENGER_UID) {
+  const now = pastDate(10000);
+  return {
+    passengerUid,
+    passengerName: "Saeed Ullah",
+    passengerPhone: "+92 300 1234567",
+    pickupArea: "Hayatabad Phase 1",
+    dropoffArea: "Saddar Bazar",
+    pickupAreaUr: "حیات آباد فیز 1",
+    dropoffAreaUr: "صدر بازار",
+    distanceKm: 9.4,
+    cityToCity: false,
+    vehicleCategory: "ECONOMY",
+    offeredFarePkr: 420,
+    recommendedFarePkr: 420,
+    status: "OPEN",
+    commissionPkr: 0,
+    paymentMethod: "CASH",
+    note: "",
+    passengerRating: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function sampleDriverPayload(ownerUid = DRIVER_UID, approved = true) {
+  const now = pastDate(10000);
+  return {
+    ownerUid,
+    name: "Tariq Khan",
+    vehicleCategory: "AC_RIDE",
+    vehicleModel: "Toyota Corolla GLi (White)",
+    vehicleYear: 2021,
+    vehiclePlate: "PEW-4821",
+    rating: 4.9,
+    tripsCount: 412,
+    walletBalancePkr: 3250,
+    totalCommissionPaidPkr: 4800,
+    online: true,
+    approved,
+    blocked: false,
+    avatarKey: "avatar_1",
+    city: "Peshawar",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function sampleBidPayload(rideId, passengerUid = PASSENGER_UID, driverUid = DRIVER_UID) {
+  const now = pastDate(5000);
+  return {
+    rideId,
+    passengerUid,
+    driverUid,
+    driverId: "drv_1",
+    driverName: "Tariq Khan",
+    vehicleModel: "Toyota Corolla GLi (White)",
+    vehicleYear: 2021,
+    vehiclePlate: "PEW-4821",
+    vehicleCategory: "AC_RIDE",
+    driverRating: 4.9,
+    driverTrips: 412,
+    avatarKey: "avatar_1",
+    offeredFarePkr: 450,
+    etaMinutes: 3,
+    status: "PENDING",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+test("Unauthenticated user: denied across all collections", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("rides").get());
+  await assertFails(unauthDb.collection("drivers").get());
+  await assertFails(unauthDb.collection("bids").get());
+  await assertFails(unauthDb.collection("users").doc(PASSENGER_UID).get());
+  await assertFails(unauthDb.collection("rides").doc("ride_1").set(sampleRidePayload()));
+});
+
+test("Users: owner CRUD succeeds, cross-user read/write & shadow fields denied", async () => {
+  const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const now = pastDate(10000);
+
+  await assertSucceeds(
+    pDb.collection("users").doc(PASSENGER_UID).set({
+      userId: PASSENGER_UID,
+      displayName: "Saeed Ullah",
+      email: "saeed@example.com",
+      phone: "+92 300 1234567",
+      activeRole: "PASSENGER",
+      activeLanguage: "en",
+      darkMode: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Partial preference update
+  await assertSucceeds(
+    pDb.collection("users").doc(PASSENGER_UID).update({
+      activeLanguage: "ur",
+      darkMode: true,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Cross-user read & write denied
+  await assertFails(otherDb.collection("users").doc(PASSENGER_UID).get());
+  await assertFails(otherDb.collection("users").doc(PASSENGER_UID).update({ darkMode: false, updatedAt: pastDate(500) }));
+
+  // Shadow field injection denied
+  await assertFails(
+    pDb.collection("users").doc(PASSENGER_UID).update({
+      isAdmin: true,
+      updatedAt: pastDate(500),
+    })
+  );
+  // Future timestamp rejected
+  await assertFails(
+    pDb.collection("users").doc(PASSENGER_UID).update({
+      darkMode: false,
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+});
+
+test("Config: signed-in can read, only verified admin can write (spoofed email rejected)", async () => {
+  const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const spoofedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const now = pastDate(5000);
+  await assertFails(
+    pDb.collection("config").doc("global").set({
+      commissionPercent: 10,
+      updatedBy: PASSENGER_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    spoofedAdminDb.collection("config").doc("global").set({
+      commissionPercent: 10,
+      updatedBy: "spoof_uid",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("config").doc("global").set({
+      commissionPercent: 10,
+      updatedBy: ADMIN_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(pDb.collection("config").doc("global").get());
+  await assertFails(pDb.collection("config").get());
+  await assertSucceeds(
+    realAdminDb.collection("config").doc("global").update({
+      commissionPercent: 12,
+      updatedBy: ADMIN_UID,
+      updatedAt: pastDate(1000),
+    })
+  );
+});
+
+test("Drivers & Private Contact: PII isolated, approved list query aligned", async () => {
+  const dDb = testEnv.authenticatedContext(DRIVER_UID).firestore();
+  const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const now = pastDate(5000);
+
+  await assertSucceeds(dDb.collection("drivers").doc("drv_1").set(sampleDriverPayload(DRIVER_UID, true)));
+  await assertSucceeds(dDb.collection("drivers").doc("drv_pending").set(sampleDriverPayload(DRIVER_UID, false)));
+  await assertSucceeds(
+    dDb.collection("drivers").doc("drv_1").collection("private").doc("contact").set({
+      ownerUid: DRIVER_UID,
+      phone: "+92 301 5542198",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Passenger can query approved drivers, NOT unfiltered list or unapproved driver or PII contact
+  await assertSucceeds(pDb.collection("drivers").where("approved", "==", true).get());
+  await assertFails(pDb.collection("drivers").get());
+  await assertFails(pDb.collection("drivers").doc("drv_pending").get());
+  await assertFails(pDb.collection("drivers").doc("drv_1").collection("private").doc("contact").get());
+
+  // Driver owner can query own drivers & read own private contact
+  await assertSucceeds(dDb.collection("drivers").where("ownerUid", "==", DRIVER_UID).get());
+  await assertSucceeds(dDb.collection("drivers").doc("drv_1").collection("private").doc("contact").get());
+});
+
+test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & rating", async () => {
+  const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const dDb = testEnv.authenticatedContext(DRIVER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+
+  // Passenger creates OPEN ride (NO @DocumentId `id` field)
+  await assertSucceeds(pDb.collection("rides").doc("ride_1").set(sampleRidePayload()));
+
+  // Extra `id` field rejected
+  await assertFails(
+    pDb.collection("rides").doc("ride_extra").set({
+      ...sampleRidePayload(),
+      id: "ride_extra",
+    })
+  );
+
+  // Query alignment: filtered queries pass, unfiltered list fails for non-admin
+  await assertSucceeds(pDb.collection("rides").where("passengerUid", "==", PASSENGER_UID).get());
+  await assertSucceeds(dDb.collection("rides").where("status", "==", "OPEN").get());
+  await assertFails(otherDb.collection("rides").get());
+
+  // Driver places a bid
+  await assertSucceeds(dDb.collection("bids").doc("bid_1").set(sampleBidPayload("ride_1")));
+  await assertSucceeds(pDb.collection("bids").where("passengerUid", "==", PASSENGER_UID).get());
+  await assertSucceeds(dDb.collection("bids").where("driverUid", "==", DRIVER_UID).get());
+  await assertFails(otherDb.collection("bids").get());
+
+  // Passenger accepts bid & updates ride
+  await assertSucceeds(
+    pDb.collection("bids").doc("bid_1").update({ status: "ACCEPTED", updatedAt: pastDate(1000) })
+  );
+  await assertSucceeds(
+    pDb.collection("rides").doc("ride_1").update({
+      status: "ACCEPTED",
+      acceptedDriverUid: DRIVER_UID,
+      acceptedDriverId: "drv_1",
+      acceptedDriverName: "Tariq Khan",
+      acceptedDriverPlate: "PEW-4821",
+      acceptedDriverModel: "Toyota Corolla GLi (White)",
+      acceptedDriverYear: 2021,
+      acceptedDriverRating: 4.9,
+      acceptedDriverAvatar: "avatar_1",
+      acceptedDriverPhone: "+92 301 5542198",
+      acceptedFarePkr: 450,
+      commissionPkr: 45,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Third party cannot read private accepted ride or hijack it
+  await assertFails(otherDb.collection("rides").doc("ride_1").get());
+  await assertFails(otherDb.collection("rides").doc("ride_1").update({ status: "CANCELLED", updatedAt: pastDate(500) }));
+
+  // Chat message between passenger and driver works; outsider blocked
+  await assertSucceeds(
+    pDb.collection("ride_messages").doc("msg_1").set({
+      rideId: "ride_1",
+      passengerUid: PASSENGER_UID,
+      driverUid: DRIVER_UID,
+      senderUid: PASSENGER_UID,
+      senderRole: "PASSENGER",
+      senderName: "Saeed Ullah",
+      text: "Gate 2 par aa jayein",
+      createdAt: pastDate(1000),
+    })
+  );
+  await assertFails(otherDb.collection("ride_messages").where("passengerUid", "==", PASSENGER_UID).get());
+
+  // Driver completes ride -> terminal lock prevents status overwrite, allows passenger rating
+  await assertSucceeds(
+    dDb.collection("rides").doc("ride_1").update({
+      status: "COMPLETED",
+      acceptedFarePkr: 450,
+      commissionPkr: 45,
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(
+    dDb.collection("rides").doc("ride_1").update({
+      status: "IN_PROGRESS",
+      updatedAt: pastDate(200),
+    })
+  );
+  await assertSucceeds(
+    pDb.collection("rides").doc("ride_1").update({
+      passengerRating: 5,
+      updatedAt: pastDate(100),
+    })
+  );
+});
+
+test("Wallet transactions: strictly scoped to owner user subcollection", async () => {
+  const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+
+  // Empty subcollection list must succeed for owner
+  await assertSucceeds(pDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").get());
+  await assertFails(otherDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").get());
+
+  await assertSucceeds(
+    pDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").doc("tx_1").set({
+      driverId: "drv_1",
+      rideId: "ride_1",
+      type: "FARE_EARNED",
+      amountPkr: 450,
+      descriptionEn: "Hayatabad → Saddar",
+      descriptionUr: "حیات آباد ← صدر",
+      createdAt: pastDate(1000),
+    })
+  );
+  // Immutable ledger
+  await assertFails(
+    pDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").doc("tx_1").update({
+      amountPkr: 99999,
+    })
+  );
+});

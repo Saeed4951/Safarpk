@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated SafarPK user profile and personal UI preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Display name from Google account." },
+        "email": { "type": "string", "description": "Verified email address." },
+        "phone": { "type": "string", "description": "Optional Pakistani mobile number." },
+        "activeRole": { "type": "string", "enum": ["PASSENGER", "DRIVER", "ADMIN"] },
+        "activeLanguage": { "type": "string", "enum": ["en", "ur"] },
+        "darkMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "activeRole", "activeLanguage", "darkMode", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global platform configuration controlled by admins.",
+      "type": "object",
+      "properties": {
+        "commissionPercent": { "type": "integer", "description": "Platform commission percentage (1-35)." },
+        "updatedBy": { "type": "string", "description": "Admin UID who last updated config." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["commissionPercent", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Registered driver and vehicle listing (PII phone stored separately in private/contact).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "vehicleCategory": { "type": "string", "enum": ["ECONOMY", "COMFORT", "CITY_TO_CITY", "MOTO", "RICKSHAW", "AC_RIDE", "PREMIUM_COMFORT"] },
+        "vehicleModel": { "type": "string" },
+        "vehicleYear": { "type": "integer" },
+        "vehiclePlate": { "type": "string" },
+        "rating": { "type": "number" },
+        "tripsCount": { "type": "integer" },
+        "walletBalancePkr": { "type": "integer" },
+        "totalCommissionPaidPkr": { "type": "integer" },
+        "online": { "type": "boolean" },
+        "approved": { "type": "boolean" },
+        "blocked": { "type": "boolean" },
+        "avatarKey": { "type": "string" },
+        "city": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerUid", "name", "vehicleCategory", "vehicleModel", "vehicleYear", "vehiclePlate", "rating", "tripsCount", "walletBalancePkr", "totalCommissionPaidPkr", "online", "approved", "blocked", "avatarKey", "city", "createdAt", "updatedAt"]
+    },
+    "DriverContact": {
+      "title": "DriverContact",
+      "description": "Private PII contact record for a driver (owner or admin only).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "phone": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["ownerUid", "phone", "createdAt", "updatedAt"]
+    },
+    "Ride": {
+      "title": "Ride",
+      "description": "Ride booking request and lifecycle state.",
+      "type": "object",
+      "properties": {
+        "passengerUid": { "type": "string" },
+        "passengerName": { "type": "string" },
+        "passengerPhone": { "type": "string" },
+        "pickupArea": { "type": "string" },
+        "dropoffArea": { "type": "string" },
+        "pickupAreaUr": { "type": "string" },
+        "dropoffAreaUr": { "type": "string" },
+        "distanceKm": { "type": "number" },
+        "cityToCity": { "type": "boolean" },
+        "vehicleCategory": { "type": "string", "enum": ["ECONOMY", "COMFORT", "CITY_TO_CITY", "MOTO", "RICKSHAW", "AC_RIDE", "PREMIUM_COMFORT"] },
+        "offeredFarePkr": { "type": "integer" },
+        "recommendedFarePkr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["OPEN", "ACCEPTED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "acceptedDriverUid": { "type": "string" },
+        "acceptedDriverId": { "type": "string" },
+        "acceptedDriverName": { "type": "string" },
+        "acceptedDriverPlate": { "type": "string" },
+        "acceptedDriverModel": { "type": "string" },
+        "acceptedDriverYear": { "type": "integer" },
+        "acceptedDriverRating": { "type": "number" },
+        "acceptedDriverAvatar": { "type": "string" },
+        "acceptedDriverPhone": { "type": "string" },
+        "acceptedFarePkr": { "type": "integer" },
+        "commissionPkr": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "EASYPAISA", "JAZZCASH"] },
+        "note": { "type": "string" },
+        "passengerRating": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["passengerUid", "passengerName", "pickupArea", "dropoffArea", "pickupAreaUr", "dropoffAreaUr", "distanceKm", "cityToCity", "vehicleCategory", "offeredFarePkr", "recommendedFarePkr", "status", "commissionPkr", "paymentMethod", "note", "passengerRating", "createdAt", "updatedAt"]
+    },
+    "Bid": {
+      "title": "Bid",
+      "description": "Driver fare counter-offer linked to a ride.",
+      "type": "object",
+      "properties": {
+        "rideId": { "type": "string" },
+        "passengerUid": { "type": "string" },
+        "driverUid": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "vehicleModel": { "type": "string" },
+        "vehicleYear": { "type": "integer" },
+        "vehiclePlate": { "type": "string" },
+        "vehicleCategory": { "type": "string" },
+        "driverRating": { "type": "number" },
+        "driverTrips": { "type": "integer" },
+        "avatarKey": { "type": "string" },
+        "offeredFarePkr": { "type": "integer" },
+        "etaMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["rideId", "passengerUid", "driverUid", "driverId", "driverName", "vehicleModel", "vehicleYear", "vehiclePlate", "vehicleCategory", "driverRating", "driverTrips", "avatarKey", "offeredFarePkr", "etaMinutes", "status", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Driver wallet ledger entry scoped under the owner user.",
+      "type": "object",
+      "properties": {
+        "driverId": { "type": "string" },
+        "rideId": { "type": "string" },
+        "type": { "type": "string", "enum": ["FARE_EARNED", "COMMISSION_DEDUCTED", "TOP_UP"] },
+        "amountPkr": { "type": "integer" },
+        "descriptionEn": { "type": "string" },
+        "descriptionUr": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["driverId", "type", "amountPkr", "descriptionEn", "descriptionUr", "createdAt"]
+    },
+    "RideMessage": {
+      "title": "RideMessage",
+      "description": "In-ride chat message between passenger and driver.",
+      "type": "object",
+      "properties": {
+        "rideId": { "type": "string" },
+        "passengerUid": { "type": "string" },
+        "driverUid": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["PASSENGER", "DRIVER"] },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["rideId", "passengerUid", "driverUid", "senderUid", "senderRole", "senderName", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and language/theme preferences."
+    },
+    "/users/{userId}/wallet_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Private wallet ledger entries scoped to userId."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global platform commission settings."
+    },
+    "/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Public driver and vehicle cards (no PII)."
+    },
+    "/drivers/{driverId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/DriverContact" },
+      "description": "Private driver contact info (phone number)."
+    },
+    "/rides/{rideId}": {
+      "schema": { "$ref": "#/entities/Ride" },
+      "description": "Ride requests and live trip status."
+    },
+    "/bids/{bidId}": {
+      "schema": { "$ref": "#/entities/Bid" },
+      "description": "Driver fare bids with denormalized passengerUid and driverUid."
+    },
+    "/ride_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RideMessage" },
+      "description": "Ride chat messages with denormalized passengerUid and driverUid."
+    }
+  }
+}
