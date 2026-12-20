@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">SafarPK</string>
+    <string name="cd_peshawar_banner">SafarPK Peshawar ride-hailing illustration</string>
+    <string name="cd_city_to_city_banner">City-to-City motorway travel car illustration</string>
+    <string name="cd_driver_avatar">Driver profile photo</string>
+    <string name="cd_peshawar_map">Interactive Peshawar ride-hailing map</string>
+    <string name="cd_vehicle_icon">Vehicle category illustration</string>
+    <string name="cd_language_toggle">Toggle English and Urdu language</string>
+    <string name="cd_swap_locations">Swap pickup and drop-off locations</string>
+    <string name="cd_google_signin">Sign in with Google account</string>
+</resources>
