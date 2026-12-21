@@ -181,12 +181,14 @@ fun EnterRouteFullScreenModal(
 
     // Auto-focus requested input with soft keyboard ready & clean up keyboard on close
     LaunchedEffect(Unit) {
-        delay(140L)
-        runCatching {
-            if (initialFocusField == "FROM") fromFocus.requestFocus()
-            else toFocus.requestFocus()
+        if (!initialDestinationChosen) {
+            delay(140L)
+            runCatching {
+                if (initialFocusField == "FROM") fromFocus.requestFocus()
+                else toFocus.requestFocus()
+            }
+            keyboard?.show()
         }
-        keyboard?.show()
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -604,7 +606,7 @@ fun EnterRouteFullScreenModal(
                                     fromText = if (strings.isUrdu) route.fromUr else route.fromEn
                                     toText = if (strings.isUrdu) route.toUr else route.toEn
                                     destinationChosen = true
-                                    focusManager.clearFocus()
+                                    focusManager.clearFocus(force = true)
                                     keyboard?.hide()
                                 },
                                 onToggleSave = {},
@@ -694,7 +696,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
-                                            focusManager.clearFocus()
+                                            focusManager.clearFocus(force = true)
                                             keyboard?.hide()
                                         }
                                     },
@@ -740,7 +742,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(customVillagePlace)
                                             toText = customVillagePlace.nameEn
                                             destinationChosen = true
-                                            focusManager.clearFocus()
+                                            focusManager.clearFocus(force = true)
                                             keyboard?.hide()
                                         }
                                     },
@@ -814,7 +816,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
-                                            focusManager.clearFocus()
+                                            focusManager.clearFocus(force = true)
                                             keyboard?.hide()
                                         }
                                     },
