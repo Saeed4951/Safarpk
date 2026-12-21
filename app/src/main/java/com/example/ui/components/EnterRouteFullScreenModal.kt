@@ -513,48 +513,48 @@ fun EnterRouteFullScreenModal(
                         )
                     }
 
-                    // 3. Two Filter Pills: Suggested & Saved
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RouteFilterPill(
-                            label = if (strings.isUrdu) "تجویز کردہ" else "Suggested",
-                            selected = selectedTab == "SUGGESTED",
-                            icon = Icons.Rounded.Search,
-                            isDark = isDark,
-                            onClick = { selectedTab = "SUGGESTED" },
-                            modifier = Modifier.testTag("route_tab_suggested")
-                        )
-                        RouteFilterPill(
-                            label = if (strings.isUrdu) {
-                                if (savedPlaces.isNotEmpty()) "محفوظ (${savedPlaces.size})" else "محفوظ"
-                            } else {
-                                if (savedPlaces.isNotEmpty()) "Saved (${savedPlaces.size})" else "Saved"
-                            },
-                            selected = selectedTab == "SAVED",
-                            icon = Icons.Rounded.Bookmark,
-                            isDark = isDark,
-                            onClick = { selectedTab = "SAVED" },
-                            modifier = Modifier.testTag("route_tab_saved")
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (isShowingLiveOsm && selectedTab == "SUGGESTED" && !draft.isCityToCity) {
-    
-                            Text(
-                                text = if (strings.isUrdu) "لائیو OSM" else "Live OSM",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-            
-                                color = if (isDark) SafarLime else SafarEmeraldVibrant
+                    if (isTypingRoute) {
+                        // 3. Two Filter Pills: Suggested & Saved
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RouteFilterPill(
+                                label = if (strings.isUrdu) "تجویز کردہ" else "Suggested",
+                                selected = selectedTab == "SUGGESTED",
+                                icon = Icons.Rounded.Search,
+                                isDark = isDark,
+                                onClick = { selectedTab = "SUGGESTED" },
+                                modifier = Modifier.testTag("route_tab_suggested")
                             )
+                            RouteFilterPill(
+                                label = if (strings.isUrdu) {
+                                    if (savedPlaces.isNotEmpty()) "محفوظ (${savedPlaces.size})" else "محفوظ"
+                                } else {
+                                    if (savedPlaces.isNotEmpty()) "Saved (${savedPlaces.size})" else "Saved"
+                                },
+                                selected = selectedTab == "SAVED",
+                                icon = Icons.Rounded.Bookmark,
+                                isDark = isDark,
+                                onClick = { selectedTab = "SAVED" },
+                                modifier = Modifier.testTag("route_tab_saved")
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (isShowingLiveOsm && selectedTab == "SUGGESTED" && !draft.isCityToCity) {
+                                Text(
+                                    text = if (strings.isUrdu) "لائیو OSM" else "Live OSM",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDark) SafarLime else SafarEmeraldVibrant
+                                )
+                            }
                         }
                     }
                 }
 
                 // Inline Home/Work quick-tag bar right after bookmarking a place
-                AnimatedVisibility(visible = pendingTagTarget != null) {
+                AnimatedVisibility(visible = isTypingRoute && pendingTagTarget != null) {
                     val target = pendingTagTarget
                     if (target != null) {
                         Surface(
@@ -610,13 +610,15 @@ fun EnterRouteFullScreenModal(
                     }
                 }
 
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
+                if (isTypingRoute) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
 
                 // 4. Vertical List: Suggested (Live OSM + Local Peshawar) OR Saved Bookmarks OR Intercity Routes
-                LazyColumn(
+                if (isTypingRoute) LazyColumn(
                     modifier = Modifier.heightIn(max = 400.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
