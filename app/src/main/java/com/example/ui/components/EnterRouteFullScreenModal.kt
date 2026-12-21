@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -135,6 +136,7 @@ fun EnterRouteFullScreenModal(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
 
@@ -281,10 +283,9 @@ fun EnterRouteFullScreenModal(
 
     val fareStep = if (draft.isCityToCity) 100 else 20
     val roundStep = if (draft.isCityToCity) 100 else 10
-    val recommended = draft.recommendedFarePkr
-    val saverFare = (((recommended * 0.85).toInt() + roundStep / 2) / roundStep) * roundStep
-        .coerceAtLeast(if (draft.isCityToCity) 500 else 50)
-    val fastFare = (((recommended * 1.20).toInt() + roundStep / 2) / roundStep) * roundStep
+    val fairFare = draft.recommendedFarePkr
+    val saverFare = (fairFare * 0.85).toInt().coerceAtLeast(if (draft.isCityToCity) 500 else 50)
+    val fastFare = (((fairFare * 1.20).toInt() + roundStep / 2) / roundStep) * roundStep
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -496,10 +497,12 @@ fun EnterRouteFullScreenModal(
                         )
                         Spacer(Modifier.weight(1f))
                         if (isShowingLiveOsm && selectedTab == "SUGGESTED" && !draft.isCityToCity) {
+    
                             Text(
                                 text = if (strings.isUrdu) "لائیو OSM" else "Live OSM",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
+            
                                 color = if (isDark) SafarLime else SafarEmeraldVibrant
                             )
                         }
@@ -589,6 +592,7 @@ fun EnterRouteFullScreenModal(
                                     fromText = if (strings.isUrdu) route.fromUr else route.fromEn
                                     toText = if (strings.isUrdu) route.toUr else route.toEn
                                     destinationChosen = true
+                                    focusManager.clearFocus()
                                     keyboard?.hide()
                                 },
                                 onToggleSave = {},
@@ -677,6 +681,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
+                                            focusManager.clearFocus()
                                             keyboard?.hide()
                                         }
                                     },
@@ -721,6 +726,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(customVillagePlace)
                                             toText = customVillagePlace.nameEn
                                             destinationChosen = true
+                                            focusManager.clearFocus()
                                             keyboard?.hide()
                                         }
                                     },
@@ -793,6 +799,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
+                                            focusManager.clearFocus()
                                             keyboard?.hide()
                                         }
                                     },
@@ -907,10 +914,10 @@ fun EnterRouteFullScreenModal(
                                 )
                                 FareTierChip(
                                     label = if (strings.isUrdu) "مناسب" else "Fair",
-                                    amount = recommended,
-                                    selected = draft.offeredFarePkr == recommended,
+                                    amount = fairFare,
+                                    selected = draft.offeredFarePkr == fairFare,
                                     accent = SafarEmeraldVibrant,
-                                    onClick = { onSetFare(recommended) },
+                                    onClick = { onSetFare(fairFare) },
                                     testTag = "fare_preset_fair"
                                 )
                                 FareTierChip(
