@@ -105,6 +105,10 @@ object OsrmRoutingClient {
         if (isSamePoint(pickup, dropoff)) return estimateFallbackRoute(pickup, dropoff)
         val key = routeCacheKey(pickup, dropoff)
         cache[key]?.let { return it }
+        LocalMapCache.getRoute(key)?.let { diskCached ->
+            cache[key] = diskCached
+            return diskCached
+        }
 
         return withContext(Dispatchers.IO) {
             val url = "$OSRM_BASE/${pickup.lon},${pickup.lat};${dropoff.lon},${dropoff.lat}?overview=full&geometries=geojson"
@@ -149,7 +153,10 @@ object OsrmRoutingClient {
                         distanceKm = distanceKm,
                         durationMinutes = durationMin,
                         isLiveRoadRoute = true
-                    ).also { cache[key] = it }
+                    ).also {
+                        cache[key] = it
+                        LocalMapCache.putRoute(key, it)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

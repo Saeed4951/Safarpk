@@ -118,6 +118,8 @@ service cloud.firestore {
         data.referenceTid is string && data.referenceTid.size() >= 4 && data.referenceTid.size() <= 40 &&
         data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
         (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        (!('driverCity' in data) || (data.driverCity is string && data.driverCity.size() <= 60)) &&
+        (!('proofImageBase64' in data) || (data.proofImageBase64 is string && data.proofImageBase64.size() <= 140000)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -152,6 +154,7 @@ service cloud.firestore {
         data.passengerRating is int && data.passengerRating >= 0 && data.passengerRating <= 5 &&
         (!('driverRating' in data) || (data.driverRating is int && data.driverRating >= 0 && data.driverRating <= 5)) &&
         (!('startPin' in data) || (data.startPin is string && (data.startPin == '' || data.startPin.matches('^[0-9]{4}$')))) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -363,7 +366,7 @@ service cloud.firestore {
         incoming().driverUid == request.auth.uid &&
         incoming().status == 'PENDING' &&
         incoming().keys().hasAll(['driverUid', 'driverId', 'driverName', 'amountPkr', 'method', 'referenceTid', 'status', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['driverUid', 'driverId', 'driverName', 'amountPkr', 'method', 'referenceTid', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['driverUid', 'driverId', 'driverName', 'amountPkr', 'method', 'referenceTid', 'status', 'driverCity', 'proofImageBase64', 'createdAt', 'updatedAt']) &&
         isValidWalletTopUp(incoming()) &&
         exists(/databases/$(database)/documents/drivers/$(incoming().driverId));
 
@@ -414,7 +417,7 @@ service cloud.firestore {
           'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',
           'acceptedDriverRating', 'acceptedDriverAvatar', 'acceptedDriverPhone',
           'acceptedFarePkr', 'commissionPkr', 'paymentMethod', 'note',
-          'passengerRating', 'driverRating', 'startPin', 'createdAt', 'updatedAt'
+          'passengerRating', 'driverRating', 'startPin', 'city', 'createdAt', 'updatedAt'
         ]) &&
         isValidRide(incoming());
 

@@ -63,6 +63,7 @@ data class RideRequestEntity(
     val passengerRating: Int = 0,
     val driverRating: Int = 0,
     val startPin: String = "",
+    val city: String = "Peshawar",
     val createdAt: Long = System.currentTimeMillis()
 )
 

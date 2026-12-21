@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import com.example.model.PakistanData
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import kotlinx.coroutines.Dispatchers
@@ -29,14 +30,17 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 sealed interface GpsLocationResult {
-    data class Success(val location: PeshawarLocation) : GpsLocationResult
+    data class Success(
+        val location: PeshawarLocation,
+        val cityName: String = "Peshawar"
+    ) : GpsLocationResult
     data object PermissionDenied : GpsLocationResult
     data object GpsDisabled : GpsLocationResult
     data object Unavailable : GpsLocationResult
 }
 
 /**
- * Zero-dependency device GPS helper using Android LocationManager + Geocoder.
+ * Zero-dependency device GPS helper using Android LocationManager + Geocoder covering all of Pakistan.
  * Optimized for low-RAM devices and indoor 3G/4G usage with short timeouts and graceful fallbacks.
  */
 object DeviceLocationHelper {
@@ -93,9 +97,10 @@ object DeviceLocationHelper {
         val latTag = (rawLocation.latitude * 10_000.0).roundToInt()
         val lonTag = (rawLocation.longitude * 10_000.0).roundToInt()
         val nearest = findNearestHub(rawLocation.latitude, rawLocation.longitude)
+        val detectedCity = PakistanData.detectCityForCoordinates(rawLocation.latitude, rawLocation.longitude)
 
         return GpsLocationResult.Success(
-            PeshawarLocation(
+            location = PeshawarLocation(
                 id = "gps_${latTag}_${lonTag}",
                 nameEn = nameEn.take(64),
                 nameUr = nameUr.take(64),
@@ -105,7 +110,8 @@ object DeviceLocationHelper {
                 landmarkUr = landmarkUr.take(64),
                 lat = rawLocation.latitude,
                 lon = rawLocation.longitude
-            )
+            ),
+            cityName = detectedCity
         )
     }
 
@@ -195,6 +201,7 @@ object DeviceLocationHelper {
         lon: Double
     ): AreaLabel {
         val nearest = findNearestHub(lat, lon)
+        val nearestCity = PakistanData.findNearestCityHub(lat, lon)
         val geocoded = reverseGeocodeAddress(context, lat, lon)
         if (geocoded != null) {
             val streetOrArea = listOfNotNull(
@@ -202,22 +209,24 @@ object DeviceLocationHelper {
                 geocoded.subLocality?.takeIf { it.isNotBlank() },
                 geocoded.featureName?.takeIf { it.isNotBlank() && !it.contains("+") && it.length > 3 }
             ).firstOrNull()
-            val city = geocoded.locality?.takeIf { it.isNotBlank() } ?: nearest.nameEn
+            val city = geocoded.locality?.takeIf { it.isNotBlank() }
+                ?: geocoded.subAdminArea?.takeIf { it.isNotBlank() }
+                ?: nearestCity.nameEn
             if (streetOrArea != null) {
                 val shortLabel = "$streetOrArea, $city".take(58)
                 return AreaLabel(
                     nameEn = shortLabel,
                     nameUr = shortLabel,
-                    landmarkEn = "Live GPS Pickup",
-                    landmarkUr = "لائیو جی پی ایس پک اپ"
+                    landmarkEn = "Live GPS • $city",
+                    landmarkUr = "لائیو جی پی ایس • $city"
                 )
             }
         }
         return AreaLabel(
             nameEn = "Near ${nearest.nameEn}",
             nameUr = "${nearest.nameUr} کے قریب",
-            landmarkEn = "Live GPS Pickup",
-            landmarkUr = "لائیو جی پی ایس پک اپ"
+            landmarkEn = "Live GPS • ${nearestCity.nameEn}",
+            landmarkUr = "لائیو جی پی ایس • ${nearestCity.nameUr}"
         )
     }
 
@@ -251,7 +260,8 @@ object DeviceLocationHelper {
     }
 
     private fun findNearestHub(lat: Double, lon: Double): PeshawarLocation {
-        return PeshawarData.intracityLocations.minByOrNull { hub ->
+        val allLandmarks = PeshawarData.intracityLocations + PakistanData.majorCityHubs.flatMap { it.landmarks }
+        return allLandmarks.minByOrNull { hub ->
             haversineKm(lat, lon, hub.lat, hub.lon)
         } ?: PeshawarData.intracityLocations.first()
     }

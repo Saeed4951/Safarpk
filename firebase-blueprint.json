@@ -98,6 +98,7 @@
         "paymentMethod": { "type": "string", "enum": ["CASH", "EASYPAISA", "JAZZCASH"] },
         "note": { "type": "string" },
         "passengerRating": { "type": "integer" },
+        "city": { "type": "string", "description": "City name for city-aware matching across Pakistan." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
@@ -158,6 +159,26 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
       "required": ["rideId", "passengerUid", "driverUid", "senderUid", "senderRole", "senderName", "text", "createdAt"]
+    },
+    "WalletTopUp": {
+      "title": "WalletTopUp",
+      "description": "Driver EasyPaisa / JazzCash wallet top-up request with optional screenshot proof.",
+      "type": "object",
+      "properties": {
+        "driverUid": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "amountPkr": { "type": "integer" },
+        "method": { "type": "string", "enum": ["EASYPAISA", "JAZZCASH"] },
+        "referenceTid": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewedBy": { "type": "string" },
+        "driverCity": { "type": "string" },
+        "proofImageBase64": { "type": "string", "description": "Compressed JPEG thumbnail Base64 proof (<=140KB)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverUid", "driverId", "driverName", "amountPkr", "method", "referenceTid", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -192,6 +213,10 @@
     "/ride_messages/{messageId}": {
       "schema": { "$ref": "#/entities/RideMessage" },
       "description": "Ride chat messages with denormalized passengerUid and driverUid."
+    },
+    "/wallet_topups/{topUpId}": {
+      "schema": { "$ref": "#/entities/WalletTopUp" },
+      "description": "Driver EasyPaisa/JazzCash wallet top-up requests for Admin approval."
     }
   }
 }

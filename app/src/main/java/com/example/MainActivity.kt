@@ -1,10 +1,16 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -30,12 +36,10 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -61,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -78,12 +83,21 @@ import com.example.model.AppRole
 import com.example.model.BidStatus
 import com.example.model.RideStatus
 import com.example.ui.SafarViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.maps.LocalMapCache
+import com.example.service.SafarBackgroundPrefs
+import com.example.service.SafarBackgroundService
 import com.example.ui.components.SafarTopHeader
+import com.example.ui.components.SignalStatusBanner
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DriverScreen
 import com.example.ui.screens.PassengerScreen
-import com.example.ui.util.rememberIsNetworkConnected
+import com.example.ui.util.NetworkConnectionState
+import com.example.ui.util.RideAlertHelper
+import com.example.ui.util.rememberNetworkConnectionState
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarPKTheme
@@ -98,6 +112,7 @@ private const val ADMIN_EMAIL = "saeedlkurram@gmail.com"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LocalMapCache.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             SafarPKRoot()
@@ -126,7 +141,21 @@ fun SafarPKRoot() {
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Gracefully continue even if user declines notification permission */ }
+
     LaunchedEffect(Unit) {
+        RideAlertHelper.ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         if (Firebase.auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
@@ -233,7 +262,15 @@ private fun AuthenticatedSafarApp(
     val isUserBlocked by viewModel.isCurrentUserBlocked.collectAsStateWithLifecycle()
     val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
     val syncError by viewModel.syncError.collectAsStateWithLifecycle()
-    val isNetworkConnected by rememberIsNetworkConnected()
+    val alertBanner by viewModel.alertBanner.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val connectionState by rememberNetworkConnectionState(
+        onReconnected = { viewModel.onNetworkReconnected(showFeedbackToast = false) }
+    )
+    val isNetworkConnected = connectionState != NetworkConnectionState.OFFLINE
+    var bgModeEnabled by remember { mutableStateOf(SafarBackgroundPrefs.isBackgroundEnabled(context)) }
+    var floatingBubbleEnabled by remember { mutableStateOf(SafarBackgroundPrefs.isFloatingBubbleEnabled(context)) }
 
     val isUrdu = config.activeLanguage == "ur"
     val strings = remember(isUrdu) { viewModel.stringsFor(config.activeLanguage) }
@@ -251,6 +288,76 @@ private fun AuthenticatedSafarApp(
         else allBids.count { it.rideId == activeOpenRideId && it.status == BidStatus.PENDING.name }
     }
     val openRideCount = openRides.size
+
+    val activeDriver = remember(drivers, session.activeDriverId) {
+        drivers.firstOrNull { it.id == session.activeDriverId }
+    }
+    val isDriverCurrentlyOnline = activeDriver != null && activeDriver.isOnline && activeDriver.isApproved && !activeDriver.isBlocked
+    val hasActiveTrip = remember(allRides) {
+        allRides.any {
+            it.status == RideStatus.OPEN.name ||
+                it.status == RideStatus.ACCEPTED.name ||
+                it.status == RideStatus.ARRIVED.name ||
+                it.status == RideStatus.IN_PROGRESS.name
+        }
+    }
+    val shouldKeepAliveInBg = bgModeEnabled && (isDriverCurrentlyOnline || hasActiveTrip)
+    val bubbleBadgeCount = if (session.currentRole == AppRole.DRIVER) openRideCount else pendingBidCount
+
+    // Automatically run background service + floating screen icon when switching away from SafarPK,
+    // and hide the bubble immediately when returning to the app.
+    DisposableEffect(
+        lifecycleOwner,
+        shouldKeepAliveInBg,
+        floatingBubbleEnabled,
+        isDriverCurrentlyOnline,
+        hasActiveTrip,
+        bubbleBadgeCount,
+        isUrdu
+    ) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (shouldKeepAliveInBg) {
+                        val title = when {
+                            hasActiveTrip && isUrdu -> "سفر پی کے • فعال سفر جاری ہے"
+                            hasActiveTrip -> "SafarPK • Active Trip Running"
+                            isUrdu -> "سفر پی کے • ڈرائیور آن لائن"
+                            else -> "SafarPK • Driver Online"
+                        }
+                        val subtitle = when {
+                            hasActiveTrip && isUrdu -> "واپس آنے کے لیے آئیکن یا نوٹیفکیشن پر ٹیپ کریں"
+                            hasActiveTrip -> "Tap bubble or notification to return to your trip"
+                            isUrdu -> "نئی رائیڈز کے لیے بیک گراؤنڈ میں منسلک ($bubbleBadgeCount دستیاب)"
+                            else -> "Listening for live rides ($bubbleBadgeCount waiting)"
+                        }
+                        val canShowBubble = floatingBubbleEnabled && SafarBackgroundPrefs.canDrawOverlays(context)
+                        SafarBackgroundService.startOrUpdate(
+                            context = context,
+                            title = title,
+                            subtitle = subtitle,
+                            badgeCount = bubbleBadgeCount,
+                            isUrdu = isUrdu,
+                            showBubbleNow = canShowBubble
+                        )
+                    } else {
+                        SafarBackgroundService.stop(context)
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    SafarBackgroundService.hideBubble(context)
+                    if (!shouldKeepAliveInBg) {
+                        SafarBackgroundService.stop(context)
+                    }
+                    // Nudge Firestore & route sync immediately when returning from another app
+                    viewModel.onNetworkReconnected(showFeedbackToast = false)
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(session.toastMessage) {
         session.toastMessage?.let { msg ->
@@ -287,8 +394,9 @@ private fun AuthenticatedSafarApp(
 
         val useFullBleedPassengerHome = session.currentRole == AppRole.PASSENGER && passengerTab == 0
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets.navigationBars,
             topBar = {
@@ -303,40 +411,12 @@ private fun AuthenticatedSafarApp(
                             onToggleDarkTheme = viewModel::toggleDarkMode,
                             onLogout = onSignOut
                         )
-                        AnimatedVisibility(visible = !isNetworkConnected) {
-                            Surface(
-                                color = Color(0xFF92400E),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.WifiOff,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = if (isUrdu) "انٹرنیٹ سگنل کمزور ہے • دوبارہ رابطہ ہو رہا ہے..." else "Weak 3G/4G • Reconnecting...",
-                                            color = Color.White,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        color = SafarLime,
-                                        trackColor = Color(0xFF78350F)
-                                    )
-                                }
-                            }
-                        }
+                        SignalStatusBanner(
+                            connectionState = connectionState,
+                            isUrdu = isUrdu,
+                            onRetryClick = { viewModel.onNetworkReconnected(showFeedbackToast = true) },
+                            rounded = false
+                        )
                     }
                 }
             },
@@ -496,10 +576,14 @@ private fun AuthenticatedSafarApp(
                         currentRole = session.currentRole,
                         darkTheme = darkTheme,
                         isNetworkConnected = isNetworkConnected,
+                        connectionState = connectionState,
+                        onRetryNetwork = { viewModel.onNetworkReconnected(showFeedbackToast = true) },
                         onRoleSelected = viewModel::switchRole,
                         onToggleLanguage = viewModel::toggleLanguage,
                         onToggleDarkTheme = viewModel::toggleDarkMode,
                         onLogout = onSignOut,
+                        onSelectCity = { city -> viewModel.selectActiveCity(city) },
+                        onShowAlertBanner = viewModel::showAlertBanner,
                         modifier = Modifier.padding(innerPadding)
                     )
 
@@ -517,6 +601,20 @@ private fun AuthenticatedSafarApp(
                         defaultUserPhone = session.phoneNumber,
                         commissionPercent = config.commissionPercent,
                         activeTab = dTab,
+                        connectionState = connectionState,
+                        bgModeEnabled = bgModeEnabled,
+                        floatingBubbleEnabled = floatingBubbleEnabled,
+                        onToggleBgMode = { enabled ->
+                            bgModeEnabled = enabled
+                            SafarBackgroundPrefs.setBackgroundEnabled(context, enabled)
+                            if (!enabled) SafarBackgroundService.stop(context)
+                        },
+                        onToggleFloatingBubble = { enabled ->
+                            floatingBubbleEnabled = enabled
+                            SafarBackgroundPrefs.setFloatingBubbleEnabled(context, enabled)
+                            if (!enabled) SafarBackgroundService.hideBubble(context)
+                        },
+                        onRetryNetwork = { viewModel.onNetworkReconnected(showFeedbackToast = true) },
                         onSelectDriver = viewModel::selectActiveDriver,
                         onToggleOnline = viewModel::toggleDriverOnline,
                         onAcceptOfferedFare = viewModel::driverAcceptOfferedFare,
@@ -524,7 +622,7 @@ private fun AuthenticatedSafarApp(
                         onAdvanceRide = viewModel::advanceRide,
                         onRatePassenger = viewModel::rateCompletedRideAsDriver,
                         onSubmitTopUpRequest = viewModel::submitTopUpRequest,
-                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license ->
+                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, city ->
                             viewModel.registerDriver(
                                 name = name,
                                 phone = phone,
@@ -534,12 +632,14 @@ private fun AuthenticatedSafarApp(
                                 plate = plate,
                                 cnicNumber = cnic,
                                 licenseNumber = license,
-                                autoApproveIfAdmin = false
+                                autoApproveIfAdmin = false,
+                                city = city
                             )
                         },
                         onSendMessage = { rideId, driver, text ->
                             viewModel.sendRideMessage(rideId, "DRIVER", driver.name, text)
                         },
+                        onShowAlertBanner = viewModel::showAlertBanner,
                         modifier = Modifier.padding(innerPadding)
                     )
 
@@ -556,7 +656,7 @@ private fun AuthenticatedSafarApp(
                         onToggleBlockUser = viewModel::toggleBlockUser,
                         onReviewTopUp = viewModel::reviewTopUpRequest,
                         onLoadDriverPrivateInfo = viewModel::loadDriverPrivateInfo,
-                        onAddDriver = { name, phone, cat, model, year, plate, cnic, license ->
+                        onAddDriver = { name, phone, cat, model, year, plate, cnic, license, city ->
                             viewModel.registerDriver(
                                 name = name,
                                 phone = phone,
@@ -566,13 +666,74 @@ private fun AuthenticatedSafarApp(
                                 plate = plate,
                                 cnicNumber = cnic,
                                 licenseNumber = license,
-                                autoApproveIfAdmin = true
+                                autoApproveIfAdmin = true,
+                                city = city
                             )
                         },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
             }
+        }
+
+            // Top floating in-app alert banner (new ride / new bid / driver arrived)
+            AnimatedVisibility(
+                visible = alertBanner != null,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
+                exit = fadeOut(tween(160)),
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                val banner = alertBanner
+                if (banner != null) {
+                    val accentColor = when (banner.kind) {
+                        "ARRIVED" -> com.example.ui.theme.SafarEmeraldVibrant
+                        "BID" -> Color(0xFF0284C7)
+                        "RIDE" -> Color(0xFF15803D)
+                        else -> Color(0xFF111827)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                    Surface(
+                        onClick = viewModel::dismissAlertBanner,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        color = accentColor,
+                        shadowElevation = 10.dp,
+                        modifier = Modifier.fillMaxWidth().testTag("in_app_alert_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = SafarLime,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = banner.title,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = banner.subtitle,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 11.5.sp,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
     }
 }

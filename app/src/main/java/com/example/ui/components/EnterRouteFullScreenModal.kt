@@ -94,6 +94,7 @@ import com.example.data.maps.SavedPlaceItem
 import com.example.data.maps.SavedPlacesStore
 import com.example.localization.AppStrings
 import com.example.model.CityRoute
+import com.example.model.PakistanData
 import com.example.model.PaymentMethod
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
@@ -159,7 +160,10 @@ fun EnterRouteFullScreenModal(
     var savedPlaces by remember { mutableStateOf(SavedPlacesStore.load(context)) }
     var pendingTagTarget by remember { mutableStateOf<PeshawarLocation?>(null) }
 
-    var searchResults by remember { mutableStateOf(PeshawarData.intracityLocations) }
+    val activeCityLandmarks = remember(draft.activeCity) {
+        PakistanData.landmarksForCity(draft.activeCity)
+    }
+    var searchResults by remember(draft.activeCity) { mutableStateOf(activeCityLandmarks) }
     var isSearchingOsm by remember { mutableStateOf(false) }
     var isShowingLiveOsm by remember { mutableStateOf(false) }
 
@@ -183,9 +187,9 @@ fun EnterRouteFullScreenModal(
 
     val activeQuery = if (activeField == "FROM") fromText else toText
 
-    // Live debounced (500ms) OpenStreetMap (Nominatim) search restricted to Peshawar & Khyber Pakhtunkhwa.
+    // Live debounced (500ms) OpenStreetMap (Nominatim) search across ALL of Pakistan (countrycodes=pk).
     // Cancelling this LaunchedEffect (on rapid typing, field/tab switch, or closing the modal) triggers OkHttp call.cancel().
-    LaunchedEffect(activeQuery, activeField, selectedTab, draft.isCityToCity) {
+    LaunchedEffect(activeQuery, activeField, selectedTab, draft.isCityToCity, draft.activeCity) {
         if (selectedTab != "SUGGESTED" || draft.isCityToCity) {
             isSearchingOsm = false
             return@LaunchedEffect
@@ -197,17 +201,17 @@ fun EnterRouteFullScreenModal(
             (trimmed.equals(draft.dropoff.nameEn, ignoreCase = true) || trimmed == draft.dropoff.nameUr)
 
         if (trimmed.length < 2 || isPreFilledPickup || isPreFilledDropoff) {
-            searchResults = PeshawarData.intracityLocations
+            searchResults = activeCityLandmarks
             isShowingLiveOsm = false
             isSearchingOsm = false
             return@LaunchedEffect
         }
 
-        // Instant zero-lag local Peshawar match while waiting for 500ms debounce
-        searchResults = NominatimGeocodingClient.searchLocalLandmarks(trimmed)
+        // Instant zero-lag local landmark match while waiting for 600ms debounce
+        searchResults = NominatimGeocodingClient.searchLocalLandmarks(trimmed, draft.activeCity)
         isSearchingOsm = true
-        delay(500L)
-        val res = NominatimGeocodingClient.searchPeshawarAndKp(trimmed)
+        delay(600L)
+        val res = NominatimGeocodingClient.searchPakistan(trimmed, biasCityName = draft.activeCity)
         searchResults = res.places
         isShowingLiveOsm = res.isLiveOsm
         isSearchingOsm = false
@@ -242,6 +246,35 @@ fun EnterRouteFullScreenModal(
         searchResults.associate { loc ->
             loc.id to if (loc.id == draft.pickup.id) 0.0 else PeshawarData.roadDistanceKm(
                 draft.pickup.lat, draft.pickup.lon, loc.lat, loc.lon
+            )
+        }
+    }
+
+    // Allows riders in any remote village (e.g. District Kurram, Hangu, KPK, or across Pakistan)
+    // to book using their exact village/mohallah name even if unlisted on OpenStreetMap.
+    val customVillagePlace = remember(activeQuery, draft.activeCity, draft.pickup, draft.dropoff, activeField, destinationChosen, draft.isCityToCity, selectedTab) {
+        val q = activeQuery.trim()
+        val isPreFilledPickup = activeField == "FROM" &&
+            (q.equals(draft.pickup.nameEn, ignoreCase = true) || q == draft.pickup.nameUr)
+        val isPreFilledDropoff = activeField == "TO" && destinationChosen &&
+            (q.equals(draft.dropoff.nameEn, ignoreCase = true) || q == draft.dropoff.nameUr)
+        if (q.length < 2 || isPreFilledPickup || isPreFilledDropoff || draft.isCityToCity || selectedTab != "SUGGESTED") {
+            null
+        } else {
+            val matchedHub = PakistanData.findCityHubByName(q) ?: PakistanData.findCityHubByName(draft.activeCity)
+            val baseLat = if (PakistanData.findCityHubByName(q) != null) matchedHub?.lat ?: draft.pickup.lat else draft.pickup.lat
+            val baseLon = if (PakistanData.findCityHubByName(q) != null) matchedHub?.lon ?: draft.pickup.lon else draft.pickup.lon
+            val slug = q.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24).ifBlank { "village" }
+            PeshawarLocation(
+                id = "custom_$slug",
+                nameEn = q,
+                nameUr = q,
+                mapX = 0.5f,
+                mapY = 0.5f,
+                landmarkEn = "${matchedHub?.nameEn ?: draft.activeCity}, ${matchedHub?.province ?: "Pakistan"} • Custom Village / Area",
+                landmarkUr = "${matchedHub?.nameUr ?: draft.activeCity} • گاؤں / علاقہ",
+                lat = baseLat,
+                lon = baseLon
             )
         }
     }
@@ -332,7 +365,7 @@ fun EnterRouteFullScreenModal(
                                     fromText = it
                                     activeField = "FROM"
                                 },
-                                placeholder = if (strings.isUrdu) "پک اپ (کہاں سے؟)" else "From (Pickup location)",
+                                placeholder = if (strings.isUrdu) "پک اپ (شہر، ضلع، گاؤں؟)" else "From (City, village, Kurram, Hangu...)",
                                 dotColor = if (isDark) SafarLime else SafarEmeraldVibrant,
                                 isFocused = activeField == "FROM",
                                 isDark = isDark,
@@ -368,7 +401,7 @@ fun EnterRouteFullScreenModal(
                                     toText = it
                                     activeField = "TO"
                                 },
-                                placeholder = if (strings.isUrdu) "کہاں جانا ہے؟ (منزل)" else "To (Enter destination)",
+                                placeholder = if (strings.isUrdu) "کہاں جانا ہے؟ (گاؤں یا شہر)" else "To (Any village, town or city in PK)",
                                 dotColor = SafarRed,
                                 isFocused = activeField == "TO",
                                 isDark = isDark,
@@ -599,9 +632,9 @@ fun EnterRouteFullScreenModal(
                                     )
                                     Text(
                                         text = if (strings.isUrdu) {
-                                            "اپنے گھر، دفتر یا پسندیدہ اسٹاپ کو محفوظ کرنے کے لیے کسی بھی جگہ کے ساتھ بُک مارک آئیکن دبائیں۔"
+                                            "اپنے گھر، گاؤں یا پسندیدہ اسٹاپ کو محفوظ کرنے کے لیے کسی بھی جگہ کے ساتھ بُک مارک آئیکن دبائیں۔"
                                         } else {
-                                            "Tap the bookmark icon next to any Peshawar stop to save your Home, Work, or favorite places."
+                                            "Tap the bookmark icon next to any village, district, or city stop in Pakistan to save it."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -661,6 +694,50 @@ fun EnterRouteFullScreenModal(
                             }
                         }
                     } else {
+                        if (customVillagePlace != null) {
+                            item(key = "custom_village_entry") {
+                                PlaceSearchRow(
+                                    title = if (strings.isUrdu) {
+                                        "یہ گاؤں / جگہ منتخب کریں: ${customVillagePlace.nameUr}"
+                                    } else {
+                                        "Use village / area: \"${customVillagePlace.nameEn}\""
+                                    },
+                                    subtitle = if (strings.isUrdu) customVillagePlace.landmarkUr else customVillagePlace.landmarkEn,
+                                    distanceText = if (strings.isUrdu) "کسٹم" else "Custom",
+                                    leadingIcon = Icons.Rounded.PinDrop,
+                                    iconTint = if (isDark) SafarLime else SafarEmeraldVibrant,
+                                    isSaved = SavedPlacesStore.isSaved(savedPlaces, customVillagePlace.id),
+                                    showBookmark = true,
+                                    onSelect = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (activeField == "FROM") {
+                                            onSetPickup(customVillagePlace)
+                                            fromText = customVillagePlace.nameEn
+                                            if (!destinationChosen) {
+                                                activeField = "TO"
+                                                runCatching { toFocus.requestFocus() }
+                                            }
+                                        } else {
+                                            onSetDropoff(customVillagePlace)
+                                            toText = customVillagePlace.nameEn
+                                            destinationChosen = true
+                                            keyboard?.hide()
+                                        }
+                                    },
+                                    onToggleSave = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val wasSaved = SavedPlacesStore.isSaved(savedPlaces, customVillagePlace.id)
+                                        savedPlaces = SavedPlacesStore.toggleBookmark(context, customVillagePlace)
+                                        pendingTagTarget = if (!wasSaved) customVillagePlace else null
+                                    },
+                                    testTag = "route_custom_village_option"
+                                )
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.padding(start = 52.dp)
+                                )
+                            }
+                        }
                         if (searchResults.isEmpty()) {
                             item {
                                 Column(
@@ -677,7 +754,11 @@ fun EnterRouteFullScreenModal(
                                         modifier = Modifier.size(34.dp)
                                     )
                                     Text(
-                                        text = if (strings.isUrdu) "کوئی جگہ نہیں ملی، نقشے سے منتخب کریں" else "No matching place found — try \"Select on map\"",
+                                        text = if (strings.isUrdu) {
+                                            "اوپر اپنا گاؤں / علاقہ منتخب کریں یا نقشے سے پن لگائیں"
+                                        } else {
+                                            "Tap your custom village above or use \"Select on map\""
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

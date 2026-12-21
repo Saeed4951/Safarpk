@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Language
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WifiOff
@@ -57,6 +59,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -74,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -86,6 +90,7 @@ import com.example.data.maps.DeviceLocationHelper
 import com.example.localization.AppStrings
 import com.example.model.AppRole
 import com.example.model.CityRoute
+import com.example.model.PakistanData
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.VehicleCategory
@@ -152,6 +157,8 @@ fun InDrivePassengerBookingHome(
     isAccountSuspended: Boolean,
     isLocatingGps: Boolean,
     isNetworkConnected: Boolean,
+    connectionState: com.example.ui.util.NetworkConnectionState = if (isNetworkConnected) com.example.ui.util.NetworkConnectionState.ONLINE else com.example.ui.util.NetworkConnectionState.OFFLINE,
+    onRetryNetwork: () -> Unit = {},
     currentRole: AppRole,
     darkTheme: Boolean,
     onRoleSelected: (AppRole) -> Unit,
@@ -173,6 +180,8 @@ fun InDrivePassengerBookingHome(
     isMapPaused: Boolean = false,
     onConfirmMapPick: (Double, Double) -> Unit = { _, _ -> },
     onCancelMapPick: () -> Unit = {},
+    onSelectCity: (String) -> Unit = {},
+    activeRideStatus: String? = null,
     activeRideContent: (@Composable () -> Unit)? = null,
     ratingBannerContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -180,6 +189,8 @@ fun InDrivePassengerBookingHome(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
     val haptics = LocalHapticFeedback.current
     var showModeMenu by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showDistrictPicker by remember { mutableStateOf(false) }
     var recenterSignal by remember { mutableIntStateOf(0) }
     var isPinLifted by remember { mutableStateOf(false) }
     var mapPickLat by remember(draft.pickup.lat, draft.dropoff.lat, mapPickMode) {
@@ -192,13 +203,25 @@ fun InDrivePassengerBookingHome(
         if (mapPickMode == null) draft.pickup else PeshawarData.findNearestLandmark(mapPickLat, mapPickLon)
     }
 
-    val smartPlaces = remember {
-        val byId = PeshawarData.intracityLocations.associateBy { it.id }
-        SMART_PESHAWAR_PLACE_IDS.mapNotNull { byId[it] }
+    val smartPlaces = remember(draft.activeCity) {
+        if (draft.activeCity.equals("Peshawar", ignoreCase = true)) {
+            val byId = PeshawarData.intracityLocations.associateBy { it.id }
+            SMART_PESHAWAR_PLACE_IDS.mapNotNull { byId[it] }
+        } else {
+            PakistanData.landmarksForCity(draft.activeCity)
+        }
     }
-    val popularRoutes = remember {
-        val byId = PeshawarData.cityToCityRoutes.associateBy { it.id }
-        POPULAR_INTERCITY_IDS.mapNotNull { byId[it] }
+    val popularRoutes = remember(draft.activeCity) {
+        val cityMatches = PeshawarData.cityToCityRoutes.filter {
+            it.fromEn.contains(draft.activeCity, ignoreCase = true) ||
+                it.toEn.contains(draft.activeCity, ignoreCase = true)
+        }
+        if (cityMatches.isNotEmpty()) {
+            cityMatches.take(8)
+        } else {
+            val byId = PeshawarData.cityToCityRoutes.associateBy { it.id }
+            POPULAR_INTERCITY_IDS.mapNotNull { byId[it] }
+        }
     }
 
     val pickupLabelText = if (draft.isCityToCity) {
@@ -236,15 +259,21 @@ fun InDrivePassengerBookingHome(
                 centerPickupPinMode = (!hasActiveRide && !draft.isCityToCity) || mapPickMode != null,
                 recenterSignal = recenterSignal,
                 isSuspended = isMapPaused,
+                activeRideStatus = activeRideStatus,
                 onUserPanCenterChanged = { lat, lon ->
                     if (mapPickMode != null) {
                         mapPickLat = lat
                         mapPickLon = lon
                     } else if (!draft.isCityToCity && !hasActiveRide) {
-                        val nearest = PeshawarData.findNearestLandmark(lat, lon)
-                        if (nearest.id != draft.pickup.id) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSetPickup(nearest)
+                        val isExactUserPin = draft.pickup.id.startsWith("custom_") ||
+                            draft.pickup.id.startsWith("osm_") ||
+                            draft.pickup.id.startsWith("gps_")
+                        if (!isExactUserPin) {
+                            val nearest = PeshawarData.findNearestLandmark(lat, lon)
+                            if (nearest.id != draft.pickup.id) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetPickup(nearest)
+                            }
                         }
                     }
                     isPinLifted = false
@@ -382,40 +411,12 @@ fun InDrivePassengerBookingHome(
                     }
                 }
 
-                AnimatedVisibility(visible = !isNetworkConnected) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF92400E).copy(alpha = 0.96f),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.WifiOff,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (strings.isUrdu) "انٹرنیٹ کمزور • دوبارہ رابطہ ہو رہا ہے..." else "Weak 3G/4G • Reconnecting...",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                                color = SafarLime,
-                                trackColor = Color(0xFF78350F)
-                            )
-                        }
-                    }
-                }
+                SignalStatusBanner(
+                    connectionState = connectionState,
+                    isUrdu = strings.isUrdu,
+                    onRetryClick = onRetryNetwork,
+                    rounded = true
+                )
             }
 
             // Center Map Pin + Floating Black "Pickup point / Drop-off point" Pill Badge
@@ -741,7 +742,115 @@ fun InDrivePassengerBookingHome(
                             item { ratingBannerContent() }
                         }
 
-                        // A. Horizontal Vehicle Selector Cards (Mini, Moto, Auto, Ride A/C, City to city, Comfort, Premium)
+                        // Quick All-Pakistan City Selector Chips (10 major hubs)
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Quick button to browse/search ALL KPK districts (including small villages) & Pakistan hubs
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isDark) Color(0xFF1F3228) else SafarEmerald.copy(alpha = 0.12f),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isDark) SafarLime.copy(alpha = 0.55f) else SafarEmerald.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            showDistrictPicker = true
+                                        }
+                                        .testTag("all_districts_picker_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            tint = if (isDark) SafarLime else SafarEmerald,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (strings.isUrdu) "تمام اضلاع (${PakistanData.majorCityHubs.size})" else "All Districts (${PakistanData.majorCityHubs.size})",
+                                            color = if (isDark) SafarLime else SafarEmerald,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                PakistanData.majorCityHubs.forEach { hub ->
+                                    val selected = draft.activeCity.equals(hub.nameEn, ignoreCase = true)
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = when {
+                                            selected && isDark -> SafarLime
+                                            selected -> SafarEmerald
+                                            isDark -> Color(0xFF1E2924)
+                                            else -> Color(0xFFF1F5F3)
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .border(
+                                                width = 1.dp,
+                                                color = when {
+                                                    selected -> Color.Transparent
+                                                    isDark -> Color.White.copy(alpha = 0.12f)
+                                                    else -> Color.Black.copy(alpha = 0.08f)
+                                                },
+                                                shape = RoundedCornerShape(50)
+                                            )
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSelectCity(hub.nameEn)
+                                            }
+                                            .testTag("city_chip_${hub.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LocationCity,
+                                                contentDescription = null,
+                                                tint = when {
+                                                    selected && isDark -> SafarLimeInk
+                                                    selected -> Color.White
+                                                    isDark -> SafarLime
+                                                    else -> SafarEmerald
+                                                },
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = if (strings.isUrdu) hub.nameUr else hub.nameEn,
+                                                color = when {
+                                                    selected && isDark -> SafarLimeInk
+                                                    selected -> Color.White
+                                                    else -> MaterialTheme.colorScheme.onSurface
+                                                },
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // A. Horizontal Vehicle Selector Cards (Mini, Comfort A/C, City to City, Rickshaw, Bike)
                         item {
                             Row(
                                 modifier = Modifier
@@ -1071,6 +1180,56 @@ fun InDrivePassengerBookingHome(
                     }
                 }
 
+                // Support & Legal (WhatsApp Customer Support + Privacy Policy Modal)
+                val menuContext = LocalContext.current
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            showModeMenu = false
+                            openWhatsAppSupport(menuContext, strings.isUrdu)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("menu_whatsapp_support_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Chat,
+                            contentDescription = null,
+                            tint = Color(0xFF16A34A),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (strings.isUrdu) "واٹس ایپ مدد" else "Support",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showModeMenu = false
+                            showPrivacyDialog = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("menu_privacy_policy_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PrivacyTip,
+                            contentDescription = null,
+                            tint = SafarEmerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (strings.isUrdu) "رازداری پالیسی" else "Privacy",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
                 // Logout
                 OutlinedButton(
                     onClick = {
@@ -1095,6 +1254,161 @@ fun InDrivePassengerBookingHome(
                 }
 
                 Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(
+            isUrdu = strings.isUrdu,
+            onDismiss = { showPrivacyDialog = false }
+        )
+    }
+
+    // Searchable All KPK Districts & Pakistan Cities Picker Modal
+    if (showDistrictPicker) {
+        var districtQuery by remember { mutableStateOf("") }
+        var provinceFilter by remember { mutableStateOf("ALL") } // "ALL" | "KPK" | "OTHER"
+        val filteredHubs = remember(districtQuery, provinceFilter) {
+            val byProv = when (provinceFilter) {
+                "KPK" -> PakistanData.majorCityHubs.filter { it.province.equals("KPK", ignoreCase = true) }
+                "OTHER" -> PakistanData.majorCityHubs.filter { !it.province.equals("KPK", ignoreCase = true) }
+                else -> PakistanData.majorCityHubs
+            }
+            val q = districtQuery.trim().lowercase()
+            if (q.isEmpty()) byProv
+            else byProv.filter { hub ->
+                hub.nameEn.lowercase().contains(q) ||
+                    hub.nameUr.contains(q) ||
+                    hub.province.lowercase().contains(q) ||
+                    hub.landmarks.any { lm ->
+                        lm.nameEn.lowercase().contains(q) ||
+                            lm.nameUr.contains(q) ||
+                            lm.landmarkEn.lowercase().contains(q)
+                    }
+            }
+        }
+        ModalBottomSheet(onDismissRequest = { showDistrictPicker = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (strings.isUrdu) "تمام KPK اضلاع، گاؤں اور پاکستان کے شہر" else "All KPK Districts, Villages & Pakistan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                OutlinedTextField(
+                    value = districtQuery,
+                    onValueChange = { districtQuery = it },
+                    placeholder = {
+                        Text(
+                            text = if (strings.isUrdu) "مثلاً کرم، ہنگو، شالوزان، دوآبہ، دیر، چترال..." else "e.g. Kurram, Hangu, Shalozan, Doaba, Dir, Chitral...",
+                            fontSize = 12.sp
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("district_picker_search")
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "ALL" to (if (strings.isUrdu) "سب (${PakistanData.majorCityHubs.size})" else "All (${PakistanData.majorCityHubs.size})"),
+                        "KPK" to (if (strings.isUrdu) "خیبر پختونخوا" else "All KPK"),
+                        "OTHER" to (if (strings.isUrdu) "دیگر صوبے" else "Other Cities")
+                    ).forEach { (key, label) ->
+                        val active = provinceFilter == key
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) (if (isDark) SafarLime else SafarEmerald) else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(50))
+                                .clickable { provinceFilter = key }
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) (if (isDark) SafarLimeInk else Color.White) else MaterialTheme.colorScheme.onSurface,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(320.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    itemsIndexed(filteredHubs, key = { _, h -> "dp_${h.id}" }) { idx, hub ->
+                        val selected = draft.activeCity.equals(hub.nameEn, ignoreCase = true)
+                        val sampleVillages = if (hub.id == "peshawar") {
+                            if (strings.isUrdu) "حیات آباد، صدر، کارخانو، یونیورسٹی روڈ" else "Hayatabad, Saddar, Karkhano, Univ. Road"
+                        } else {
+                            hub.landmarks.take(3).joinToString(" • ") { if (strings.isUrdu) it.nameUr else it.nameEn }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) {
+                                if (isDark) SafarLime.copy(alpha = 0.14f) else SafarEmerald.copy(alpha = 0.08f)
+                            } else Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectCity(hub.nameEn)
+                                    showDistrictPicker = false
+                                }
+                                .testTag("district_picker_item_${hub.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocationCity,
+                                    contentDescription = null,
+                                    tint = if (selected) (if (isDark) SafarLime else SafarEmeraldVibrant) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (strings.isUrdu) "${hub.nameUr} (${hub.nameEn})" else "${hub.nameEn} (${hub.nameUr})",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = sampleVillages,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = hub.province,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (hub.province == "KPK") SafarEmeraldVibrant else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (idx < filteredHubs.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
+                    }
+                }
             }
         }
     }

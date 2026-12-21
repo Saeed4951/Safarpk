@@ -33,3 +33,21 @@ fun formatPkPhone(raw: String): String {
     val local = normalizePkPhoneLocal(raw)
     return if (local.isBlank()) "" else "+92 $local"
 }
+
+/**
+ * Returns true if the phone represents a valid Pakistani mobile number (03XX-XXXXXXX / +92 3XX XXXXXXX).
+ */
+fun isValidPkMobilePhone(raw: String): Boolean {
+    val digitsOnly = normalizePkPhoneLocal(raw).filter { it.isDigit() }
+    return digitsOnly.length == 10 && digitsOnly.startsWith("3")
+}
+
+/**
+ * Formats a raw phone string into standard Pakistani local format "03XX-XXXXXXX".
+ */
+fun formatPkLocalDashed(raw: String): String {
+    val digitsOnly = normalizePkPhoneLocal(raw).filter { it.isDigit() }
+    if (digitsOnly.length != 10 || !digitsOnly.startsWith("3")) return raw.trim()
+    return "0${digitsOnly.take(3)}-${digitsOnly.drop(3)}"
+}
+

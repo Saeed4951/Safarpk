@@ -112,17 +112,20 @@ class FirestoreSafarRepository(
         if (uid.isBlank()) return flowOf(emptyList())
         val baseFlow: Flow<List<DriverDoc>> = if (isAdmin) {
             db.collection("drivers")
+                .limit(150L)
                 .snapshots()
                 .map { snap -> snap.toObjects(DriverDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "drivers")
         } else {
             val approvedFlow = db.collection("drivers")
                 .whereEqualTo("approved", true)
+                .limit(120L)
                 .snapshots()
                 .map { snap -> snap.toObjects(DriverDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "drivers?approved=true")
             val ownedFlow = db.collection("drivers")
                 .whereEqualTo("ownerUid", uid)
+                .limit(15L)
                 .snapshots()
                 .map { snap -> snap.toObjects(DriverDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "drivers?ownerUid=$uid")
@@ -143,22 +146,26 @@ class FirestoreSafarRepository(
         if (uid.isBlank()) return flowOf(emptyList())
         val baseFlow: Flow<List<RideDoc>> = if (isAdmin) {
             db.collection("rides")
+                .limit(120L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "rides")
         } else {
             val mineFlow = db.collection("rides")
                 .whereEqualTo("passengerUid", uid)
+                .limit(40L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "rides?passengerUid=$uid")
             val openFlow = db.collection("rides")
                 .whereEqualTo("status", RideStatus.OPEN.name)
+                .limit(60L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "rides?status=OPEN")
             val assignedFlow = db.collection("rides")
                 .whereEqualTo("acceptedDriverUid", uid)
+                .limit(40L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "rides?acceptedDriverUid=$uid")
@@ -179,17 +186,20 @@ class FirestoreSafarRepository(
         if (uid.isBlank()) return flowOf(emptyList())
         val baseFlow: Flow<List<BidDoc>> = if (isAdmin) {
             db.collection("bids")
+                .limit(120L)
                 .snapshots()
                 .map { snap -> snap.toObjects(BidDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "bids")
         } else {
             val passengerFlow = db.collection("bids")
                 .whereEqualTo("passengerUid", uid)
+                .limit(50L)
                 .snapshots()
                 .map { snap -> snap.toObjects(BidDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "bids?passengerUid=$uid")
             val driverFlow = db.collection("bids")
                 .whereEqualTo("driverUid", uid)
+                .limit(50L)
                 .snapshots()
                 .map { snap -> snap.toObjects(BidDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "bids?driverUid=$uid")
@@ -213,17 +223,20 @@ class FirestoreSafarRepository(
         if (uid.isBlank()) return flowOf(emptyList())
         val baseFlow: Flow<List<RideMessageDoc>> = if (isAdmin) {
             db.collection("ride_messages")
+                .limit(100L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideMessageDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "ride_messages")
         } else {
             val passengerFlow = db.collection("ride_messages")
                 .whereEqualTo("passengerUid", uid)
+                .limit(60L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideMessageDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "ride_messages?passengerUid=$uid")
             val driverFlow = db.collection("ride_messages")
                 .whereEqualTo("driverUid", uid)
+                .limit(60L)
                 .snapshots()
                 .map { snap -> snap.toObjects(RideMessageDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .handleStreamError(uid, OperationType.LIST, "ride_messages?driverUid=$uid")
@@ -246,6 +259,7 @@ class FirestoreSafarRepository(
         val path = "users/$uid/wallet_transactions"
         return db.collection("users").document(uid)
             .collection("wallet_transactions")
+            .limit(60L)
             .snapshots()
             .map { snap ->
                 snap.toObjects(WalletTransactionDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -264,9 +278,9 @@ class FirestoreSafarRepository(
     fun observeTopUpRequests(uid: String, isAdmin: Boolean): Flow<List<WalletTopUpRequest>> {
         if (uid.isBlank()) return flowOf(emptyList())
         val query = if (isAdmin) {
-            db.collection("wallet_topups")
+            db.collection("wallet_topups").limit(60L)
         } else {
-            db.collection("wallet_topups").whereEqualTo("driverUid", uid)
+            db.collection("wallet_topups").whereEqualTo("driverUid", uid).limit(25L)
         }
         return query.snapshots()
             .map { snap ->
@@ -283,7 +297,9 @@ class FirestoreSafarRepository(
                             method = doc.method,
                             referenceTid = doc.referenceTid,
                             status = doc.status,
-                            createdAt = doc.createdAt.toEpochMillis()
+                            createdAt = doc.createdAt.toEpochMillis(),
+                            driverCity = doc.driverCity.ifBlank { "Peshawar" },
+                            proofImageBase64 = doc.proofImageBase64
                         )
                     }
             }
@@ -293,6 +309,7 @@ class FirestoreSafarRepository(
     fun observeAllUsers(uid: String, isAdmin: Boolean): Flow<List<UserProfileDoc>> {
         if (uid.isBlank() || !isAdmin) return flowOf(emptyList())
         return db.collection("users")
+            .limit(120L)
             .snapshots()
             .map { snap ->
                 snap.toObjects(UserProfileDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -471,7 +488,8 @@ class FirestoreSafarRepository(
         offeredFarePkr: Int,
         recommendedFarePkr: Int,
         paymentMethod: String,
-        note: String
+        note: String,
+        city: String = "Peshawar"
     ): Result<String> {
         var path = "rides"
         return try {
@@ -496,6 +514,7 @@ class FirestoreSafarRepository(
                 "paymentMethod" to paymentMethod.takeIf { it in listOf("CASH", "EASYPAISA", "JAZZCASH") }.orEmpty().ifBlank { "CASH" },
                 "note" to note.trim().take(400),
                 "passengerRating" to 0L,
+                "city" to city.trim().ifBlank { "Peshawar" }.take(60),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
@@ -974,7 +993,8 @@ class FirestoreSafarRepository(
         driverLongId: Long,
         amountPkr: Int,
         method: String,
-        referenceTid: String
+        referenceTid: String,
+        proofImageBase64: String? = null
     ): Result<Unit> {
         val docId = driverIds.toDocId(driverLongId) ?: return Result.failure(IllegalArgumentException("Driver not found"))
         val meta = driverMetaByDoc[docId] ?: return Result.failure(IllegalStateException("Driver metadata missing"))
@@ -982,24 +1002,26 @@ class FirestoreSafarRepository(
         if (cleanTid.length < 4) return Result.failure(IllegalArgumentException("Enter a valid Transaction ID (min 4 characters)"))
         val safeMethod = if (method.equals("JAZZCASH", ignoreCase = true)) "JAZZCASH" else "EASYPAISA"
         val safeAmount = amountPkr.coerceIn(100, 100000).toLong()
+        val safeProof = proofImageBase64?.takeIf { it.isNotBlank() && it.length <= 135000 }
         var path = "wallet_topups"
         return try {
             val uid = requireUserId()
             val ref = db.collection("wallet_topups").document()
             path = ref.path
-            ref.set(
-                mapOf(
-                    "driverUid" to uid,
-                    "driverId" to docId,
-                    "driverName" to meta.name.take(80),
-                    "amountPkr" to safeAmount,
-                    "method" to safeMethod,
-                    "referenceTid" to cleanTid,
-                    "status" to "PENDING",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val payload = mapOf<String, Any?>(
+                "driverUid" to uid,
+                "driverId" to docId,
+                "driverName" to meta.name.take(80),
+                "driverCity" to meta.city.ifBlank { "Peshawar" }.take(60),
+                "amountPkr" to safeAmount,
+                "method" to safeMethod,
+                "referenceTid" to cleanTid,
+                "status" to "PENDING",
+                "proofImageBase64" to safeProof,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            ref.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1137,7 +1159,8 @@ class FirestoreSafarRepository(
         plate: String,
         cnicNumber: String = "",
         licenseNumber: String = "",
-        autoApproveForAdmin: Boolean = false
+        autoApproveForAdmin: Boolean = false,
+        city: String = "Peshawar"
     ): Result<Unit> {
         var path = "drivers"
         return try {
@@ -1148,6 +1171,7 @@ class FirestoreSafarRepository(
             val cleanPhone = formatPkPhone(phone).ifBlank { "+92 300 0000000" }.take(24)
             val cleanCnic = cnicNumber.trim().take(30)
             val cleanLicense = licenseNumber.trim().take(30)
+            val cleanCity = city.trim().ifBlank { "Peshawar" }.take(60)
             docRef.set(
                 mapOf(
                     "ownerUid" to uid,
@@ -1164,7 +1188,7 @@ class FirestoreSafarRepository(
                     "approved" to autoApproveForAdmin,
                     "blocked" to false,
                     "avatarKey" to if ((cleanName.length % 2) == 0) "avatar_2" else "avatar_1",
-                    "city" to "Peshawar",
+                    "city" to cleanCity,
                     "freeIntracityLeft" to PeshawarData.FREE_INTRACITY_TRIAL_RIDES.toLong(),
                     "freeCityToCityLeft" to PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES.toLong(),
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -1189,4 +1213,15 @@ class FirestoreSafarRepository(
             Result.failure(e)
         }
     }
+
+    /**
+     * Nudges Firestore's underlying transport back online immediately after a signal drop
+     * or when switching between Wi-Fi and 3G/4G mobile data.
+     */
+    suspend fun forceReconnectNetwork() {
+        runCatching {
+            db.enableNetwork().await()
+        }
+    }
 }
+

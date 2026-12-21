@@ -61,6 +61,7 @@ import com.example.R
 import com.example.data.maps.DeviceLocationHelper
 import com.example.data.maps.OsrmRouteResult
 import com.example.data.maps.OsrmRoutingClient
+import com.example.model.PakistanData
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.VehicleCategory
@@ -102,6 +103,7 @@ fun PeshawarInteractiveMap(
     centerPickupPinMode: Boolean = false,
     recenterSignal: Int = 0,
     isSuspended: Boolean = false,
+    activeRideStatus: String? = null,
     onUserPanCenterChanged: ((Double, Double) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -153,6 +155,27 @@ fun PeshawarInteractiveMap(
     val carDotDrawable = remember(context) {
         createPinDrawable(context, SafarLime.toArgb(), SafarEmerald.toArgb(), 8f, 2.5f)
     }
+    val assignedDriverDrawable = remember(context) {
+        createPinDrawable(context, SafarEmeraldVibrant.toArgb(), SafarLime.toArgb(), 13f, 4f)
+    }
+
+    // Smooth animated driver approach fraction (0f -> 1f) while driver is on the way to pickup
+    var driverApproachStep by remember { mutableStateOf(0) }
+    val showMovingDriver = activeRideStatus == "ACCEPTED" || activeRideStatus == "ARRIVED"
+    LaunchedEffect(activeRideStatus, isSuspended) {
+        if (!showMovingDriver || isSuspended) {
+            driverApproachStep = 0
+            return@LaunchedEffect
+        }
+        if (activeRideStatus == "ARRIVED") {
+            driverApproachStep = 10
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(1_200L)
+            driverApproachStep = (driverApproachStep + 1) % 10
+        }
+    }
 
     // Recycle all custom pin Bitmaps cleanly only when composable leaves memory
     DisposableEffect(Unit) {
@@ -165,7 +188,8 @@ fun PeshawarInteractiveMap(
                 dropoffDrawable,
                 hubDrawableLight,
                 hubDrawableDark,
-                carDotDrawable
+                carDotDrawable,
+                assignedDriverDrawable
             ).forEach { d ->
                 (d as? BitmapDrawable)?.bitmap?.takeIf { !it.isRecycled }?.recycle()
             }
@@ -266,9 +290,9 @@ fun PeshawarInteractiveMap(
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
                     isTilesScaledToDpi = true
-                    minZoomLevel = 10.5
+                    minZoomLevel = 5.5
                     maxZoomLevel = 18.5
-                    controller.setZoom(if (centerPickupPinMode) 14.6 else 13.0)
+                    controller.setZoom(if (centerPickupPinMode) 14.0 else 13.0)
                     controller.setCenter(GeoPoint(pickup.lat, pickup.lon))
                     // Allow smooth map panning inside scrollable parents
                     setOnTouchListener { v, event ->
@@ -302,7 +326,8 @@ fun PeshawarInteractiveMap(
                 val themeTag = if (isDark) "dark" else "light"
                 val overlaySignature = "$themeTag|${pickup.id}|${pickup.lat}|${pickup.lon}|" +
                     "${dropoff.id}|${dropoff.lat}|${dropoff.lon}|${activeRoute.points.size}|" +
-                    "${activeRoute.isLiveRoadRoute}|$onlineDriversCount|$isUrdu|${selectedCategory.id}"
+                    "${activeRoute.isLiveRoadRoute}|$onlineDriversCount|$isUrdu|${selectedCategory.id}|" +
+                    "${activeRideStatus.orEmpty()}|$driverApproachStep"
                 if (map.tag == overlaySignature) return@AndroidView
                 map.tag = overlaySignature
 
@@ -351,9 +376,31 @@ fun PeshawarInteractiveMap(
                     }
                 }
 
-                // Interactive Peshawar landmark pins
-                val hubIds = PeshawarData.intracityLocations.map { it.id }.toSet()
-                PeshawarData.intracityLocations.forEach { loc ->
+                // Smooth moving assigned-driver vehicle marker heading to pickup
+                if (showMovingDriver) {
+                    val progress = (driverApproachStep / 10.0).coerceIn(0.0, 1.0)
+                    val startLat = pickup.lat + 0.0085
+                    val startLon = pickup.lon - 0.0095
+                    val drvLat = if (activeRideStatus == "ARRIVED") pickup.lat else startLat + (pickup.lat - startLat) * progress
+                    val drvLon = if (activeRideStatus == "ARRIVED") pickup.lon else startLon + (pickup.lon - startLon) * progress
+                    val driverMarker = Marker(map).apply {
+                        position = GeoPoint(drvLat, drvLon)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = assignedDriverDrawable
+                        title = if (isUrdu) {
+                            if (activeRideStatus == "ARRIVED") "ڈرائیور پہنچ گیا ہے" else "ڈرائیور راستے میں ہے"
+                        } else {
+                            if (activeRideStatus == "ARRIVED") "Driver has arrived" else "Driver on the way"
+                        }
+                    }
+                    map.overlays.add(driverMarker)
+                }
+
+                // Interactive landmark pins for the active Pakistani city
+                val activeCity = PakistanData.detectCityForCoordinates(pickup.lat, pickup.lon)
+                val cityLandmarks = PakistanData.landmarksForCity(activeCity)
+                val hubIds = cityLandmarks.map { it.id }.toSet()
+                cityLandmarks.forEach { loc ->
                     val isPickup = loc.id == pickup.id
                     val isDropoff = loc.id == dropoff.id
                     val marker = Marker(map).apply {
@@ -510,6 +557,8 @@ private fun cleanupMapView(map: MapView?) {
     runCatching {
         map.tag = null
         map.setOnTouchListener(null)
+        map.controller.stopAnimation(false)
+        map.controller.stopPanning()
         map.overlays.forEach { overlay ->
             if (overlay is Marker) {
                 overlay.setOnMarkerClickListener(null)
@@ -517,6 +566,7 @@ private fun cleanupMapView(map: MapView?) {
             }
         }
         map.overlays.clear()
+        map.removeAllViews()
         map.onPause()
         map.tileProvider?.clearTileCache()
         map.onDetach()

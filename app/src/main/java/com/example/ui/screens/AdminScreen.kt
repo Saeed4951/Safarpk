@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,15 +23,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Button
@@ -36,6 +45,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -54,20 +64,26 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.db.DriverEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.firebase.DriverPrivateInfo
 import com.example.data.firebase.UserProfileDoc
 import com.example.data.firebase.WalletTopUpRequest
 import com.example.localization.AppStrings
+import com.example.model.PakistanData
 import com.example.model.PeshawarData
 import com.example.model.RideStatus
 import com.example.model.VehicleCategory
@@ -99,16 +115,18 @@ fun AdminScreen(
     onToggleBlockUser: (UserProfileDoc) -> Unit = {},
     onReviewTopUp: (WalletTopUpRequest, Boolean) -> Unit,
     onLoadDriverPrivateInfo: suspend (Long) -> DriverPrivateInfo?,
-    onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String) -> Unit,
+    onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     var sliderValue by remember(commissionPercent) { mutableFloatStateOf(commissionPercent.toFloat()) }
+    var selectedCityFilter by remember { mutableStateOf("ALL") }
     var rideFilter by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
     var driverFilter by remember { mutableStateOf("ALL") }
     var driverSearchQuery by remember { mutableStateOf("") }
     var showAddDriverSheet by remember { mutableStateOf(false) }
+    var previewProofRequest by remember { mutableStateOf<WalletTopUpRequest?>(null) }
     var reportCopied by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
@@ -122,16 +140,19 @@ fun AdminScreen(
     val totalRevenue = rides.filter { it.status == RideStatus.COMPLETED.name }.sumOf { it.commissionPkr }
     val onlineDriversCount = drivers.count { it.isOnline && it.isApproved && !it.isBlocked }
 
-    val filteredRides = remember(rides, rideFilter, searchQuery) {
+    val filteredRides = remember(rides, rideFilter, searchQuery, selectedCityFilter) {
+        val byCity = if (selectedCityFilter == "ALL") rides else rides.filter {
+            it.city.ifBlank { "Peshawar" }.equals(selectedCityFilter, ignoreCase = true)
+        }
         val byStatus = when (rideFilter) {
-            "OPEN" -> rides.filter { it.status == RideStatus.OPEN.name }
-            "ACTIVE" -> rides.filter {
+            "OPEN" -> byCity.filter { it.status == RideStatus.OPEN.name }
+            "ACTIVE" -> byCity.filter {
                 it.status == RideStatus.ACCEPTED.name ||
                     it.status == RideStatus.ARRIVED.name ||
                     it.status == RideStatus.IN_PROGRESS.name
             }
-            "DONE" -> rides.filter { it.status == RideStatus.COMPLETED.name }
-            else -> rides
+            "DONE" -> byCity.filter { it.status == RideStatus.COMPLETED.name }
+            else -> byCity
         }
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) byStatus
@@ -140,24 +161,38 @@ fun AdminScreen(
                 it.dropoffArea.lowercase().contains(q) ||
                 it.pickupAreaUr.contains(q) ||
                 it.dropoffAreaUr.contains(q) ||
+                it.city.lowercase().contains(q) ||
                 it.passengerName.lowercase().contains(q) ||
                 (it.acceptedDriverName?.lowercase()?.contains(q) == true)
         }
     }
 
-    val filteredDrivers = remember(drivers, driverFilter, driverSearchQuery) {
+    val filteredDrivers = remember(drivers, driverFilter, driverSearchQuery, selectedCityFilter) {
+        val byCity = if (selectedCityFilter == "ALL") drivers else drivers.filter {
+            it.city.ifBlank { "Peshawar" }.equals(selectedCityFilter, ignoreCase = true)
+        }
         val byStatus = when (driverFilter) {
-            "ONLINE" -> drivers.filter { it.isOnline && it.isApproved && !it.isBlocked }
-            "PENDING" -> drivers.filter { !it.isApproved && !it.isBlocked }
-            "BLOCKED" -> drivers.filter { it.isBlocked }
-            else -> drivers
+            "ONLINE" -> byCity.filter { it.isOnline && it.isApproved && !it.isBlocked }
+            "PENDING" -> byCity.filter { !it.isApproved && !it.isBlocked }
+            "BLOCKED" -> byCity.filter { it.isBlocked }
+            else -> byCity
         }
         val q = driverSearchQuery.trim().lowercase()
         if (q.isEmpty()) byStatus
         else byStatus.filter {
             it.name.lowercase().contains(q) ||
                 it.vehicleModel.lowercase().contains(q) ||
-                it.vehiclePlate.lowercase().contains(q)
+                it.vehiclePlate.lowercase().contains(q) ||
+                it.city.lowercase().contains(q)
+        }
+    }
+
+    val pendingTopUps = remember(topUpRequests, selectedCityFilter) {
+        topUpRequests.filter { req ->
+            req.status == "PENDING" && (
+                selectedCityFilter == "ALL" ||
+                    req.driverCity.ifBlank { "Peshawar" }.equals(selectedCityFilter, ignoreCase = true)
+                )
         }
     }
 
@@ -244,6 +279,71 @@ fun AdminScreen(
                         accent = SafarEmeraldVibrant,
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+
+        // All-Pakistan City-Wise Filter Bar (applies to Rides, Pending Top-Ups & Drivers)
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 1.dp
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.LocationCity, contentDescription = null, tint = SafarEmeraldVibrant, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = if (strings.isUrdu) "شہر کے لحاظ سے فلٹر (آل پاکستان)" else "Filter by City (All Pakistan)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedCityFilter == "ALL",
+                            onClick = { selectedCityFilter = "ALL" },
+                            label = {
+                                Text(
+                                    text = if (strings.isUrdu) "تمام شہر" else "All Cities",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SafarEmerald,
+                                selectedLabelColor = SafarLime
+                            ),
+                            modifier = Modifier.testTag("admin_city_filter_all")
+                        )
+                        PakistanData.majorCityHubs.forEach { hub ->
+                            FilterChip(
+                                selected = selectedCityFilter.equals(hub.nameEn, ignoreCase = true),
+                                onClick = { selectedCityFilter = hub.nameEn },
+                                label = {
+                                    Text(
+                                        text = if (strings.isUrdu) hub.nameUr else hub.nameEn,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SafarEmerald,
+                                    selectedLabelColor = SafarLime
+                                ),
+                                modifier = Modifier.testTag("admin_city_filter_${hub.id}")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -463,7 +563,7 @@ fun AdminScreen(
                             fontSize = 13.sp
                         )
                         Text(
-                            text = "${ride.passengerName} • ${ride.acceptedDriverName ?: "Waiting"}",
+                            text = "${ride.city.ifBlank { "Peshawar" }} • ${ride.passengerName} • ${ride.acceptedDriverName ?: "Waiting"}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -476,7 +576,6 @@ fun AdminScreen(
             }
         }
 
-        val pendingTopUps = topUpRequests.filter { it.status == "PENDING" }
         if (pendingTopUps.isNotEmpty()) {
             item {
                 Text(
@@ -488,6 +587,7 @@ fun AdminScreen(
             }
             items(pendingTopUps, key = { "admin_topup_${it.docId}" }) { req ->
                 val methodLabel = if (req.method == "JAZZCASH") "JazzCash" else "EasyPaisa"
+                val proofBitmap = remember(req.proofImageBase64) { decodeProofBase64(req.proofImageBase64) }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -500,9 +600,13 @@ fun AdminScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(req.driverName, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                                Text("$methodLabel • TID: ${req.referenceTid}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = "${req.driverCity.ifBlank { "Peshawar" }} • $methodLabel • TID: ${req.referenceTid}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             Text(
                                 text = "${strings.pkrPrefix} ${req.amountPkr}",
@@ -510,6 +614,46 @@ fun AdminScreen(
                                 color = SafarEmeraldVibrant,
                                 fontSize = 16.sp
                             )
+                        }
+                        if (proofBitmap != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .clickable { previewProofRequest = req }
+                                    .padding(8.dp)
+                                    .testTag("inspect_topup_proof_${req.docId}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Image(
+                                    bitmap = proofBitmap,
+                                    contentDescription = "Payment screenshot proof",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = SafarEmeraldVibrant, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = if (strings.isUrdu) "رسید کا اسکرین شاٹ منسلک" else "Screenshot proof attached",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    Text(
+                                        text = if (strings.isUrdu) "بڑی تصویر دیکھنے کے لیے ٹیپ کریں" else "Tap to inspect full receipt",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
@@ -890,6 +1034,86 @@ fun AdminScreen(
         }
     }
 
+    // Full-size Top-Up Proof Preview Dialog
+    val inspectReq = previewProofRequest
+    if (inspectReq != null) {
+        val fullBitmap = remember(inspectReq.proofImageBase64) { decodeProofBase64(inspectReq.proofImageBase64) }
+        val methodLabel = if (inspectReq.method == "JAZZCASH") "JazzCash" else "EasyPaisa"
+        Dialog(onDismissRequest = { previewProofRequest = null }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(inspectReq.driverName, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                            Text(
+                                text = "${inspectReq.driverCity.ifBlank { "Peshawar" }} • $methodLabel • Rs ${inspectReq.amountPkr}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "TID: ${inspectReq.referenceTid}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SafarEmeraldVibrant
+                            )
+                        }
+                        IconButton(onClick = { previewProofRequest = null }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close receipt preview")
+                        }
+                    }
+                    if (fullBitmap != null) {
+                        Image(
+                            bitmap = fullBitmap,
+                            contentDescription = "Full payment proof screenshot",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 180.dp, max = 380.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.06f))
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                onReviewTopUp(inspectReq, false)
+                                previewProofRequest = null
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
+                        ) {
+                            Text(if (strings.isUrdu) "مسترد" else "Reject", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                onReviewTopUp(inspectReq, true)
+                                previewProofRequest = null
+                            },
+                            modifier = Modifier.weight(1.2f).height(48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+                        ) {
+                            Text(if (strings.isUrdu) "منظور کریں" else "Approve & Credit", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Add New Driver Bottom Sheet
     if (showAddDriverSheet) {
         var name by remember { mutableStateOf("") }
@@ -900,11 +1124,13 @@ fun AdminScreen(
         var cnic by remember { mutableStateOf("") }
         var license by remember { mutableStateOf("") }
         var category by remember { mutableStateOf(VehicleCategory.ECONOMY) }
+        var selectedCity by remember { mutableStateOf(if (selectedCityFilter == "ALL") "Peshawar" else selectedCityFilter) }
 
         ModalBottomSheet(onDismissRequest = { showAddDriverSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -992,6 +1218,22 @@ fun AdminScreen(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PakistanData.majorCityHubs.forEach { hub ->
+                        FilterChip(
+                            selected = selectedCity.equals(hub.nameEn, ignoreCase = true),
+                            onClick = { selectedCity = hub.nameEn },
+                            label = { Text(if (strings.isUrdu) hub.nameUr else hub.nameEn, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SafarEmerald,
+                                selectedLabelColor = SafarLime
+                            )
+                        )
+                    }
+                }
                 Button(
                     onClick = {
                         if (name.isNotBlank() && plate.isNotBlank() && model.isNotBlank()) {
@@ -1003,7 +1245,8 @@ fun AdminScreen(
                                 yearText.toIntOrNull() ?: 2023,
                                 plate,
                                 cnic,
-                                license
+                                license,
+                                selectedCity
                             )
                             showAddDriverSheet = false
                         }
@@ -1017,6 +1260,16 @@ fun AdminScreen(
                 Spacer(Modifier.height(20.dp))
             }
         }
+    }
+}
+
+private fun decodeProofBase64(encoded: String?): ImageBitmap? {
+    if (encoded.isNullOrBlank()) return null
+    return try {
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } catch (_: Throwable) {
+        null
     }
 }
 
@@ -1146,7 +1399,7 @@ private fun DriverAdminCard(
                                 )
                             }
                             Text(
-                                text = driver.vehiclePlate,
+                                text = "${driver.vehiclePlate} • ${driver.city.ifBlank { "Peshawar" }}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

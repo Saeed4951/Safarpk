@@ -11,4 +11,12 @@
     <string name="cd_use_gps_location">Use my current GPS location as pickup</string>
     <string name="cd_share_live_trip">Share live trip details with family</string>
     <string name="cd_copy_trip_details">Copy live trip details</string>
+    <string name="notif_channel_rides_name">Ride &amp; Bid Alerts</string>
+    <string name="notif_channel_rides_desc">Real-time notifications for new passenger ride requests and driver fare offers.</string>
+    <string name="notif_channel_bg_name">Background Active Mode</string>
+    <string name="notif_channel_bg_desc">Keeps SafarPK connected when you switch apps or lose mobile signal temporarily.</string>
+    <string name="bg_notif_action_stop">Stop</string>
+    <string name="cd_floating_bubble">SafarPK floating shortcut. Tap to open app, drag to move.</string>
+    <string name="cd_retry_connection">Retry internet connection now</string>
+    <string name="support_whatsapp_number" translatable="false"></string>
 </resources>

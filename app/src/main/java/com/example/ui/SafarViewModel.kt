@@ -20,6 +20,7 @@ import com.example.localization.EnglishStrings
 import com.example.localization.UrduStrings
 import com.example.model.AppRole
 import com.example.model.CityRoute
+import com.example.model.PakistanData
 import com.example.model.PaymentMethod
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class BookingDraft(
+    val activeCity: String = "Peshawar",
     val isCityToCity: Boolean = false,
     val pickup: PeshawarLocation = PeshawarData.intracityLocations[0],
     val dropoff: PeshawarLocation = PeshawarData.intracityLocations[6],
@@ -71,6 +73,13 @@ data class BookingDraft(
     val finalOfferPkr: Int
         get() = (offeredFarePkr - effectiveDiscountPkr).coerceAtLeast(minFarePkr)
 }
+
+data class InAppAlertBanner(
+    val id: Long = System.currentTimeMillis(),
+    val title: String,
+    val subtitle: String,
+    val kind: String = "INFO" // "RIDE", "BID", "ARRIVED", "INFO"
+)
 
 data class SessionState(
     val isLoggedIn: Boolean = true,
@@ -109,7 +118,30 @@ class SafarViewModel(
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
 
+    private val _alertBanner = MutableStateFlow<InAppAlertBanner?>(null)
+    val alertBanner: StateFlow<InAppAlertBanner?> = _alertBanner.asStateFlow()
+
     private var routeFetchJob: Job? = null
+    private var bannerDismissJob: Job? = null
+
+    fun showAlertBanner(title: String, subtitle: String, kind: String = "INFO") {
+        bannerDismissJob?.cancel()
+        _alertBanner.value = InAppAlertBanner(
+            id = System.currentTimeMillis(),
+            title = title,
+            subtitle = subtitle,
+            kind = kind
+        )
+        bannerDismissJob = viewModelScope.launch {
+            delay(4_500L)
+            _alertBanner.value = null
+        }
+    }
+
+    fun dismissAlertBanner() {
+        bannerDismissJob?.cancel()
+        _alertBanner.value = null
+    }
 
     val config: StateFlow<AppConfigEntity> = repository.observeConfig(currentUserId)
         .catch { error ->
@@ -329,6 +361,27 @@ class SafarViewModel(
         _syncError.value = null
     }
 
+    /**
+     * Called automatically when mobile signal returns after a drop, when the user taps Retry,
+     * or when returning from background to ensure Firestore & live route stay fresh.
+     */
+    fun onNetworkReconnected(showFeedbackToast: Boolean = false) {
+        val isUr = config.value.activeLanguage == "ur"
+        _syncError.value = null
+        viewModelScope.launch {
+            repository.forceReconnectNetwork()
+            if (!_draft.value.isCityToCity && _draft.value.pickup.id != _draft.value.dropoff.id) {
+                refreshLiveRoadRoute()
+            }
+            if (showFeedbackToast) {
+                showToast(
+                    if (isUr) "دوبارہ رابطے کی کوشش ہو گئی • ڈیٹا اپ ڈیٹ ہو رہا ہے"
+                    else "Reconnecting & syncing live data..."
+                )
+            }
+        }
+    }
+
     private fun showToast(msg: String) {
         _session.update { it.copy(toastMessage = msg) }
     }
@@ -349,9 +402,36 @@ class SafarViewModel(
         if (!enabled) refreshLiveRoadRoute()
     }
 
-    fun setPickup(loc: PeshawarLocation) {
+    fun selectActiveCity(cityName: String, movePickupToCity: Boolean = true) {
+        val hub = PakistanData.findCityHubByName(cityName) ?: return
         _draft.update { current ->
-            val updated = current.copy(pickup = loc)
+            if (!movePickupToCity) {
+                current.copy(activeCity = hub.nameEn)
+            } else {
+                val newPickup = PakistanData.defaultPickupForCity(hub.nameEn)
+                val newDropoff = PakistanData.defaultDropoffForCity(hub.nameEn)
+                val matchingRoute = PeshawarData.cityToCityRoutes.firstOrNull {
+                    it.fromEn.contains(hub.nameEn, ignoreCase = true)
+                } ?: current.cityRoute
+                val updated = current.copy(
+                    activeCity = hub.nameEn,
+                    pickup = newPickup,
+                    dropoff = newDropoff,
+                    cityRoute = matchingRoute,
+                    liveRoute = null
+                )
+                updated.copy(offeredFarePkr = updated.recommendedFarePkr)
+            }
+        }
+        if (movePickupToCity && !_draft.value.isCityToCity) {
+            refreshLiveRoadRoute()
+        }
+    }
+
+    fun setPickup(loc: PeshawarLocation) {
+        val detectedCity = PakistanData.detectCityForCoordinates(loc.lat, loc.lon)
+        _draft.update { current ->
+            val updated = current.copy(pickup = loc, activeCity = detectedCity)
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
         refreshLiveRoadRoute()
@@ -546,6 +626,11 @@ class SafarViewModel(
         } else {
             d.note
         }
+        val rideCity = if (d.isCityToCity) {
+            PakistanData.findCityHubByName(d.cityRoute.fromEn)?.nameEn ?: d.cityRoute.fromEn
+        } else {
+            d.activeCity.ifBlank { PakistanData.detectCityForCoordinates(d.pickup.lat, d.pickup.lon) }
+        }
         viewModelScope.launch {
             repository.createRideRequest(
                 passengerName = s.userName,
@@ -560,7 +645,8 @@ class SafarViewModel(
                 offeredFarePkr = d.finalOfferPkr,
                 recommendedFarePkr = d.recommendedFarePkr,
                 paymentMethod = d.paymentMethod.name,
-                note = appliedNote
+                note = appliedNote,
+                city = rideCity
             ).onSuccess {
                 _draft.update { it.copy(note = "", promoCode = "", discountPkr = 0) }
                 showToast(if (isUr) "درخواست لائیو ڈرائیورز کو بھیج دی گئی!" else "Ride live in Driver Mode!")
@@ -729,10 +815,16 @@ class SafarViewModel(
         }
     }
 
-    fun submitTopUpRequest(driverId: Long, amountPkr: Int, method: String, referenceTid: String) {
+    fun submitTopUpRequest(
+        driverId: Long,
+        amountPkr: Int,
+        method: String,
+        referenceTid: String,
+        proofImageBase64: String? = null
+    ) {
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
-            repository.submitTopUpRequest(driverId, amountPkr, method, referenceTid)
+            repository.submitTopUpRequest(driverId, amountPkr, method, referenceTid, proofImageBase64)
                 .onSuccess {
                     showToast(
                         if (isUr) "Rs $amountPkr ٹاپ اپ درخواست ایڈمن کو بھیج دی گئی"
@@ -858,7 +950,8 @@ class SafarViewModel(
         plate: String,
         cnicNumber: String = "",
         licenseNumber: String = "",
-        autoApproveIfAdmin: Boolean = false
+        autoApproveIfAdmin: Boolean = false,
+        city: String = "Peshawar"
     ) {
         val isUr = config.value.activeLanguage == "ur"
         val approveNow = isAdmin && autoApproveIfAdmin
@@ -872,7 +965,8 @@ class SafarViewModel(
                 plate = plate,
                 cnicNumber = cnicNumber,
                 licenseNumber = licenseNumber,
-                autoApproveForAdmin = approveNow
+                autoApproveForAdmin = approveNow,
+                city = city
             )
                 .onSuccess {
                     showToast(
@@ -890,4 +984,13 @@ class SafarViewModel(
                 }
         }
     }
+
+    override fun onCleared() {
+        routeFetchJob?.cancel()
+        routeFetchJob = null
+        bannerDismissJob?.cancel()
+        bannerDismissJob = null
+        super.onCleared()
+    }
 }
+

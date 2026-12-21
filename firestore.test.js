@@ -570,3 +570,66 @@ test("Wallet top-ups: driver submits PENDING, non-admin blocked from approving, 
   }));
 });
 
+test("All-Pakistan city field on rides and proofImageBase64 bounds on wallet_topups", async () => {
+  const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  const dDb = testEnv.authenticatedContext(DRIVER_UID).firestore();
+  const now = pastDate(5000);
+
+  // Valid city on ride succeeds; oversized city rejected
+  await assertSucceeds(
+    pDb.collection("rides").doc("ride_lahore").set({
+      ...sampleRidePayload(),
+      city: "Lahore",
+    })
+  );
+  await assertFails(
+    pDb.collection("rides").doc("ride_bad_city").set({
+      ...sampleRidePayload(),
+      city: "X".repeat(65),
+    })
+  );
+
+  // Driver registers a pending driver record first (required by exists() rule)
+  await assertSucceeds(dDb.collection("drivers").doc("drv_topup").set({
+    ...sampleDriverPayload(DRIVER_UID, false),
+    city: "Karachi",
+    online: false,
+    walletBalancePkr: 0,
+    totalCommissionPaidPkr: 0,
+    tripsCount: 0,
+  }));
+
+  // Valid driverCity + compact base64 proof succeeds
+  await assertSucceeds(
+    dDb.collection("wallet_topups").doc("top_with_proof").set({
+      driverUid: DRIVER_UID,
+      driverId: "drv_topup",
+      driverName: "Usman Ali",
+      driverCity: "Karachi",
+      amountPkr: 1500,
+      method: "JAZZCASH",
+      referenceTid: "JC99887766",
+      proofImageBase64: "data_mock_base64_receipt_ok",
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Oversized proofImageBase64 (> 140000 chars) rejected
+  await assertFails(
+    dDb.collection("wallet_topups").doc("top_huge_proof").set({
+      driverUid: DRIVER_UID,
+      driverId: "drv_topup",
+      driverName: "Usman Ali",
+      driverCity: "Karachi",
+      amountPkr: 1500,
+      method: "EASYPAISA",
+      referenceTid: "EP99887766",
+      proofImageBase64: "A".repeat(140005),
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});

@@ -198,5 +198,127 @@ class SafarLogicTest {
         val urduMatches = com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("کارخانو")
         assertTrue("Expected Karkhano in Urdu fallback search", urduMatches.any { it.id == "karkhano" })
     }
+
+    @Test
+    fun allPakistanHubs_cityMatching_andPhoneValidation_workCorrectly() {
+        val hubNames = com.example.model.PakistanData.majorCityHubs.map { it.nameEn }.toSet()
+        listOf(
+            "Peshawar", "Islamabad", "Rawalpindi", "Lahore", "Karachi",
+            "Faisalabad", "Multan", "Quetta", "Mardan", "Swat"
+        ).forEach { expected ->
+            assertTrue("Missing Pakistan hub: $expected", hubNames.contains(expected))
+        }
+
+        // Coordinate city detection
+        assertEquals("Lahore", com.example.model.PakistanData.detectCityForCoordinates(31.5204, 74.3587))
+        assertEquals("Karachi", com.example.model.PakistanData.detectCityForCoordinates(24.8607, 67.0011))
+        assertEquals("Islamabad", com.example.model.PakistanData.detectCityForCoordinates(33.6844, 73.0479))
+        assertEquals("Peshawar", com.example.model.PakistanData.detectCityForCoordinates(34.0151, 71.5249))
+
+        // City-aware matching vs nationwide intercity matching
+        assertTrue(com.example.model.PakistanData.matchesDriverCity(isCityToCity = false, rideCity = "Lahore", driverCity = "Lahore"))
+        assertTrue(!com.example.model.PakistanData.matchesDriverCity(isCityToCity = false, rideCity = "Peshawar", driverCity = "Lahore"))
+        assertTrue(com.example.model.PakistanData.matchesDriverCity(isCityToCity = true, rideCity = "Peshawar", driverCity = "Karachi"))
+
+        // Expanded nationwide intercity routes
+        val allCities = PeshawarData.cityToCityRoutes.flatMap { listOf(it.fromEn, it.toEn) }.toSet()
+        listOf("Karachi", "Faisalabad", "Multan", "Quetta").forEach { city ->
+            assertTrue("Expected intercity coverage for $city", allCities.contains(city))
+        }
+
+        // Pakistani 03XX-XXXXXXX mobile validation
+        assertTrue(com.example.model.isValidPkMobilePhone("0300-1234567"))
+        assertTrue(com.example.model.isValidPkMobilePhone("+92 312 9876543"))
+        assertTrue(com.example.model.isValidPkMobilePhone("3451234567"))
+        assertTrue(!com.example.model.isValidPkMobilePhone("021-12345678"))
+        assertTrue(!com.example.model.isValidPkMobilePhone("0300-123"))
+        assertTrue(!com.example.model.isValidPkMobilePhone(""))
+    }
+
+    @Test
+    fun kurram_hangu_andKpkVillages_areFullySupported() {
+        val hubNames = com.example.model.PakistanData.majorCityHubs.map { it.nameEn }.toSet()
+        // Verify ALL 32 Khyber Pakhtunkhwa districts (including merged tribal districts)
+        listOf(
+            "Peshawar", "Mardan", "Swat", "Kurram", "Hangu", "Kohat", "Nowshera",
+            "Charsadda", "Abbottabad", "Swabi", "Bannu", "D.I. Khan", "Karak",
+            "Mansehra", "Haripur", "Malakand", "Buner", "Lower Dir", "Upper Dir",
+            "Chitral", "Shangla", "Battagram", "Kohistan", "Torghar",
+            "Khyber", "Mohmand", "Bajaur", "Orakzai",
+            "North Waziristan", "South Waziristan", "Lakki Marwat", "Tank"
+        ).forEach { expected ->
+            assertTrue("Missing KPK district hub: $expected", hubNames.contains(expected))
+        }
+
+        // Coordinate detection resolves Kurram, Hangu, Chitral, Shangla, Bajaur, Waziristan accurately
+        assertEquals("Kurram", com.example.model.PakistanData.detectCityForCoordinates(33.8992, 70.1008)) // Parachinar
+        assertEquals("Kurram", com.example.model.PakistanData.detectCityForCoordinates(33.7024, 70.3249)) // Sadda
+        assertEquals("Hangu", com.example.model.PakistanData.detectCityForCoordinates(33.5320, 71.0595))  // Hangu
+        assertEquals("Hangu", com.example.model.PakistanData.detectCityForCoordinates(33.4240, 70.7420))  // Doaba
+        assertEquals("Chitral", com.example.model.PakistanData.detectCityForCoordinates(35.8518, 71.7864))
+        assertEquals("Shangla", com.example.model.PakistanData.detectCityForCoordinates(34.9016, 72.6330))
+        assertEquals("Bajaur", com.example.model.PakistanData.detectCityForCoordinates(34.7370, 71.5070))
+        assertEquals("South Waziristan", com.example.model.PakistanData.detectCityForCoordinates(32.2990, 69.5750))
+
+        // Village / town alias resolution
+        assertEquals("kurram", com.example.model.PakistanData.findCityHubByName("Shalozan")?.id)
+        assertEquals("hangu", com.example.model.PakistanData.findCityHubByName("Thall")?.id)
+        assertEquals("khyber", com.example.model.PakistanData.findCityHubByName("Jamrud")?.id)
+        assertEquals("bajaur", com.example.model.PakistanData.findCityHubByName("Khar")?.id)
+        assertEquals("shangla", com.example.model.PakistanData.findCityHubByName("Alpuri")?.id)
+
+        // Local fallback search finds rural villages even when active city is Peshawar
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("shalozan", "Peshawar").any { it.id == "krm_shalozan" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("doaba", "Peshawar").any { it.id == "hng_doaba" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("thall", "Peshawar").any { it.id == "hng_thall" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("alpuri", "Peshawar").any { it.id == "sng_alpuri" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("پاراچنار", "Peshawar").any { it.id == "krm_parachinar" })
+
+        // District-aware matching works for Kurram and Hangu
+        assertTrue(com.example.model.PakistanData.matchesDriverCity(isCityToCity = false, rideCity = "Kurram", driverCity = "Kurram"))
+        assertTrue(!com.example.model.PakistanData.matchesDriverCity(isCityToCity = false, rideCity = "Kurram", driverCity = "Hangu"))
+        assertTrue(com.example.model.PakistanData.matchesDriverCity(isCityToCity = true, rideCity = "Kurram", driverCity = "Hangu"))
+
+        // Direct Kurram & Hangu intercity routes present
+        val routeIds = PeshawarData.cityToCityRoutes.map { it.id }.toSet()
+        listOf("kurram_hangu", "kurram_thall", "sadda_pew", "alizai_pew", "hangu_kohat", "thall_pew", "doaba_hangu")
+            .forEach { id -> assertTrue("Missing route: $id", id in routeIds) }
+
+        // Islamabad, Rawalpindi, Lahore & Sargodha (including "sarghodha" spelling)
+        assertTrue(hubNames.containsAll(listOf("Islamabad", "Rawalpindi", "Lahore", "Sargodha")))
+        assertEquals("Sargodha", com.example.model.PakistanData.detectCityForCoordinates(32.0836, 72.6711))
+        assertEquals("sargodha", com.example.model.PakistanData.findCityHubByName("sarghodha")?.id)
+        assertEquals("sargodha", com.example.model.PakistanData.findCityHubByName("Bhalwal")?.id)
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("bhalwal", "Sargodha").any { it.id == "sgd_bhalwal" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("tarnol", "Islamabad").any { it.id == "isb_tarnol" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("murree", "Rawalpindi").any { it.id == "rwp_murree" })
+        assertTrue(com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("raiwind", "Lahore").any { it.id == "lhr_raiwind" })
+    }
+
+    @Test
+    fun mardan_isTopSixQuickCity_withAllRequestedLandmarks() {
+        val topSix = com.example.model.PakistanData.majorCityHubs.take(6).map { it.nameEn }
+        assertTrue("Expected Mardan in top 6 quick-select cities, got $topSix", topSix.contains("Mardan"))
+        assertTrue(topSix.containsAll(listOf("Peshawar", "Islamabad", "Rawalpindi", "Lahore", "Karachi", "Mardan")))
+
+        val names = com.example.model.PakistanData.landmarksForCity("Mardan").map { it.nameEn }
+        listOf(
+            "Abdul Wali Khan University Mardan (AWKUM)",
+            "Sheikh Maltoon Town",
+            "Mardan Medical Complex (MMC)",
+            "Bank Road Mardan",
+            "Par Hoti",
+            "Takht Bhai",
+            "Bakhshali",
+            "Nowshera Road Mardan"
+        ).forEach { expected ->
+            assertTrue("Missing Mardan landmark: $expected in $names", names.contains(expected))
+        }
+
+        assertEquals("mardan", com.example.model.PakistanData.findCityHubByName("AWKUM")?.id)
+        assertEquals("mardan", com.example.model.PakistanData.findCityHubByName("Takht Bhai")?.id)
+        assertEquals("mardan", com.example.model.PakistanData.findCityHubByName("Bakhshali")?.id)
+    }
 }
+
 

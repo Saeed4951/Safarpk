@@ -1,6 +1,7 @@
 package com.example.data.maps
 
 import android.util.Log
+import com.example.model.PakistanData
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import kotlinx.coroutines.CancellationException
@@ -30,8 +31,8 @@ data class GeocodingSearchResult(
 )
 
 /**
- * Free OpenStreetMap (Nominatim) geocoding client restricted to Peshawar & Khyber Pakhtunkhwa,
- * Pakistan with instant local Peshawar fallback landmarks and in-memory caching for slow 3G/4G.
+ * Free OpenStreetMap (Nominatim) geocoding client covering all of Pakistan (`countrycodes=pk`)
+ * with instant local city fallback landmarks and bounded LRU cache for slow 3G/4G connections.
  */
 object NominatimGeocodingClient {
     private const val TAG = "NominatimGeo"
@@ -39,10 +40,7 @@ object NominatimGeocodingClient {
     private const val NOMINATIM_REVERSE = "https://nominatim.openstreetmap.org/reverse"
     private const val USER_AGENT = "SafarPK-Android/1.0 (https://safarpk.app)"
 
-    // Bounding box covering Peshawar & Khyber Pakhtunkhwa (west, north, east, south)
-    private const val KP_VIEWBOX = "69.25,36.92,74.15,31.15"
-
-    private const val MAX_CACHE_ENTRIES = 25
+    private const val MAX_CACHE_ENTRIES = 30
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -57,6 +55,35 @@ object NominatimGeocodingClient {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, GeocodingSearchResult>?): Boolean =
                 size > MAX_CACHE_ENTRIES
         }
+    )
+
+    private val knownPakistaniCities = listOf(
+        "peshawar", "islamabad", "rawalpindi", "lahore", "karachi", "faisalabad",
+        "multan", "quetta", "mardan", "swat", "mingora", "nowshera", "charsadda",
+        "kohat", "abbottabad", "mansehra", "bannu", "dik", "d.i. khan", "dera ismail", "swabi",
+        "haripur", "parachinar", "kurram", "sadda", "alizai", "shalozan", "zeran",
+        "pewar", "tari mangal", "bagan", "tindo", "kirman", "balishkhel", "malana", "dogar",
+        "hangu", "thall", "tall", "doaba", "kahi", "togh", "usterzai", "naryab",
+        "karak", "dir", "timergara", "chakdara", "samarbagh", "sharingal", "wari", "barawal",
+        "chitral", "drosh", "booni", "garam chashma", "buner", "daggar", "pir baba", "sawari", "totalai",
+        "malakand", "batkhela", "dargai", "sakhakot", "thana",
+        "shangla", "alpuri", "besham", "puran", "chakesar",
+        "battagram", "thakot", "allai", "kohistan", "dasu", "pattan", "palas", "torghar", "judba",
+        "balakot", "oghi", "naran", "kaghan", "ghazi", "khanpur", "hattar",
+        "jamrud", "landi kotal", "bara", "torkham", "mohmand", "ghalanai", "ekkaghund", "yakaghund",
+        "bajaur", "khar", "inayat killi", "nawagai", "mamund",
+        "orakzai", "kalaya", "ghiljo", "daburi",
+        "waziristan", "miranshah", "mir ali", "razmak", "wana", "makeen", "sararogha",
+        "lakki", "naurang", "tank", "jandola", "gomal",
+        "pabbi", "akora", "tangi", "shabqadar", "topi", "havelian", "domel", "lachi",
+        "gujranwala", "sialkot", "sargodha", "sarghodha", "bhalwal", "shahpur", "sillanwali", "kot momin",
+        "tarnol", "bhara kahu", "tarlai", "gujar khan", "kahuta", "murree", "raiwind", "shahdara",
+        "bahawalpur", "hyderabad", "sukkur",
+        "awkum", "sheikh maltoon", "takht bhai", "takht-i-bahi", "par hoti", "bakhshali", "mmc", "bank road",
+        "larkana", "gwadar", "muzaffarabad", "gilgit", "skardu", "sahiwal", "okara",
+        "jhelum", "attock", "wah", "taxila",
+        "village", "killi", "chak", "goth", "basti", "mohallah", "tehsil", "district",
+        "kpk", "kp", "khyber", "punjab", "sindh", "balochistan"
     )
 
     private suspend fun OkHttpClient.awaitCancellable(request: Request): Response =
@@ -78,78 +105,77 @@ object NominatimGeocodingClient {
         }
 
     /**
-     * Instant zero-network match against built-in Peshawar landmarks.
+     * Instant zero-network match against built-in landmarks for the selected city (or all Pakistan hubs).
      */
-    fun searchLocalLandmarks(query: String): List<PeshawarLocation> {
+    fun searchLocalLandmarks(query: String, cityName: String = "Peshawar"): List<PeshawarLocation> {
+        val cityList = PakistanData.landmarksForCity(cityName)
         val q = query.trim().lowercase(Locale.ROOT)
-        if (q.isEmpty()) return PeshawarData.intracityLocations
-        return PeshawarData.intracityLocations.filter { loc ->
+        if (q.isEmpty()) return cityList
+        val directMatches = cityList.filter { loc ->
             loc.nameEn.lowercase(Locale.ROOT).contains(q) ||
                 loc.nameUr.contains(q) ||
                 loc.landmarkEn.lowercase(Locale.ROOT).contains(q) ||
                 loc.landmarkUr.contains(q)
         }
+        val otherCityMatches = if (directMatches.size < 4) {
+            (PeshawarData.intracityLocations + PakistanData.majorCityHubs.flatMap { it.landmarks })
+                .filter { loc ->
+                    loc.nameEn.lowercase(Locale.ROOT).contains(q) ||
+                        loc.nameUr.contains(q) ||
+                        loc.landmarkEn.lowercase(Locale.ROOT).contains(q)
+                }
+        } else emptyList()
+        return mergeUniquePlaces(directMatches, otherCityMatches)
     }
 
     /**
-     * Live search via OpenStreetMap Nominatim restricted to Peshawar & KP, Pakistan.
-     * Always merges/falls back to local Peshawar landmarks so the UI stays responsive on weak 3G/4G.
+     * Live search via OpenStreetMap Nominatim across ALL of Pakistan (`countrycodes=pk`).
+     * Biases queries toward `biasCityName` only when the user hasn't typed a city name yet.
      */
-    suspend fun searchPeshawarAndKp(rawQuery: String): GeocodingSearchResult {
+    suspend fun searchPakistan(
+        rawQuery: String,
+        biasCityName: String? = "Peshawar"
+    ): GeocodingSearchResult {
         val query = rawQuery.trim()
-        val localMatches = searchLocalLandmarks(query)
+        val effectiveCity = biasCityName?.takeIf { it.isNotBlank() } ?: "Peshawar"
+        val localMatches = searchLocalLandmarks(query, effectiveCity)
         if (query.length < 2) {
             return GeocodingSearchResult(places = localMatches, isLiveOsm = false)
         }
 
-        val cacheKey = query.lowercase(Locale.ROOT)
+        val lower = query.lowercase(Locale.ROOT)
+        val mentionsCity = knownPakistaniCities.any { lower.contains(it) }
+        val biasedQuery = if (mentionsCity || biasCityName.isNullOrBlank()) {
+            query
+        } else {
+            "$query, $biasCityName"
+        }
+        val cacheKey = biasedQuery.lowercase(Locale.ROOT)
         searchCache[cacheKey]?.let { cached ->
             return cached
+        }
+        LocalMapCache.getSearch(cacheKey)?.let { diskCached ->
+            searchCache[cacheKey] = diskCached
+            return diskCached
         }
 
         return withContext(Dispatchers.IO) {
             try {
-                // Append Peshawar bias only when user didn't already mention a KP city
-                val lower = query.lowercase(Locale.ROOT)
-                val kpCities = listOf(
-                    "peshawar", "mardan", "nowshera", "charsadda", "swat", "mingora",
-                    "kohat", "abbottabad", "mansehra", "bannu", "dik", "dera ismail",
-                    "swabi", "haripur", "parachinar", "kurram", "hangu", "karak", "dir",
-                    "chitral", "buner", "malakand", "lakki", "tank"
+                // First attempt: biased to current city/district if user didn't name one
+                val remotePlaces = queryNominatim(biasedQuery).ifEmpty {
+                    // Fallback: retry UNBIASED across ALL of Pakistan (villages/hamlets in Kurram, Hangu, KPK, etc.)
+                    if (biasedQuery != query) queryNominatim(query) else emptyList()
+                }
+                val merged = mergeUniquePlaces(localMatches, remotePlaces)
+                val result = GeocodingSearchResult(
+                    places = merged.ifEmpty { localMatches },
+                    isLiveOsm = remotePlaces.isNotEmpty()
                 )
-                val biasedQuery = if (kpCities.any { lower.contains(it) }) {
-                    query
-                } else {
-                    "$query, Peshawar"
+                if (remotePlaces.isNotEmpty()) {
+                    searchCache[cacheKey] = result
+                    LocalMapCache.putSearch(cacheKey, result)
                 }
-                val encoded = URLEncoder.encode(biasedQuery, "UTF-8")
-                val url = "$NOMINATIM_SEARCH?format=jsonv2&addressdetails=1&countrycodes=pk" +
-                    "&viewbox=$KP_VIEWBOX&bounded=1&limit=10&q=$encoded"
-
-                val request = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", USER_AGENT)
-                    .header("Accept", "application/json")
-                    .get()
-                    .build()
-
-                client.awaitCancellable(request).use { response ->
-                    if (!response.isSuccessful) {
-                        Log.w(TAG, "Nominatim HTTP ${response.code}, using local Peshawar landmarks")
-                        return@withContext GeocodingSearchResult(localMatches, isLiveOsm = false)
-                    }
-                    val body = response.body?.string().orEmpty()
-                    val remotePlaces = parseSearchJsonArray(body)
-                    val merged = mergeUniquePlaces(localMatches, remotePlaces)
-                    val result = GeocodingSearchResult(
-                        places = merged.ifEmpty { localMatches },
-                        isLiveOsm = remotePlaces.isNotEmpty()
-                    )
-                    if (remotePlaces.isNotEmpty()) {
-                        searchCache[cacheKey] = result
-                    }
-                    result
-                }
+                result
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -159,12 +185,39 @@ object NominatimGeocodingClient {
         }
     }
 
+    private suspend fun queryNominatim(queryText: String): List<PeshawarLocation> {
+        val encoded = URLEncoder.encode(queryText, "UTF-8")
+        // All-Pakistan search including villages, hamlets, tehsils & districts: countrycodes=pk, NO bounded=1
+        val url = "$NOMINATIM_SEARCH?format=jsonv2&addressdetails=1&countrycodes=pk&limit=12&q=$encoded"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        return client.awaitCancellable(request).use { response ->
+            if (!response.isSuccessful) {
+                Log.w(TAG, "Nominatim HTTP ${response.code} for '$queryText'")
+                emptyList()
+            } else {
+                parseSearchJsonArray(response.body?.string().orEmpty())
+            }
+        }
+    }
+
     /**
-     * Reverse-geocodes a picked map coordinate into a clean readable Peshawar/KP location,
-     * falling back immediately to the nearest known Peshawar landmark if offline.
+     * Backward-compatible wrapper delegating to nationwide Pakistan search.
+     */
+    suspend fun searchPeshawarAndKp(rawQuery: String): GeocodingSearchResult =
+        searchPakistan(rawQuery, biasCityName = "Peshawar")
+
+    /**
+     * Reverse-geocodes a picked map coordinate into a clean readable Pakistan location,
+     * falling back immediately to the nearest known city landmark if offline.
      */
     suspend fun reverseGeocodeOrFallback(lat: Double, lon: Double): PeshawarLocation {
         val fallback = PeshawarData.findNearestLandmark(lat, lon)
+        val nearestCity = PakistanData.findNearestCityHub(lat, lon)
         return withContext(Dispatchers.IO) {
             try {
                 val url = String.format(
@@ -185,11 +238,27 @@ object NominatimGeocodingClient {
                     if (!response.isSuccessful) return@withContext fallback.copy(lat = lat, lon = lon)
                     val obj = JSONObject(response.body?.string().orEmpty())
                     val display = obj.optString("display_name", "")
+                    val addr = obj.optJSONObject("address")
+                    val villageOrTown = listOf(
+                        addr?.optString("hamlet", "").orEmpty(),
+                        addr?.optString("village", "").orEmpty(),
+                        addr?.optString("suburb", "").orEmpty(),
+                        addr?.optString("neighbourhood", "").orEmpty(),
+                        addr?.optString("town", "").orEmpty(),
+                        addr?.optString("city", "").orEmpty()
+                    ).firstOrNull { it.isNotBlank() }.orEmpty()
                     val shortName = obj.optString("name", "")
+                        .ifBlank { villageOrTown }
                         .ifBlank { display.substringBefore(",").trim() }
                         .ifBlank { fallback.nameEn }
+                    val districtFallback = listOf(
+                        addr?.optString("county", "").orEmpty(),
+                        addr?.optString("state_district", "").orEmpty(),
+                        addr?.optString("state", "").orEmpty()
+                    ).filter { it.isNotBlank() }.joinToString(", ")
                     val subtitle = formatSubtitle(display, shortName)
-                        .ifBlank { fallback.landmarkEn }
+                        .ifBlank { districtFallback }
+                        .ifBlank { "${nearestCity.nameEn}, ${nearestCity.province}" }
                     val pinId = String.format(Locale.US, "osm_pin_%.4f_%.4f", lat, lon)
                     PeshawarLocation(
                         id = pinId,
@@ -233,8 +302,8 @@ object NominatimGeocodingClient {
                     nameUr = name,
                     mapX = 0.5f,
                     mapY = 0.5f,
-                    landmarkEn = subtitle.ifBlank { "Peshawar, KP" },
-                    landmarkUr = subtitle.ifBlank { "پشاور، خیبر پختونخوا" },
+                    landmarkEn = subtitle.ifBlank { "Pakistan" },
+                    landmarkUr = subtitle.ifBlank { "پاکستان" },
                     lat = lat,
                     lon = lon
                 )

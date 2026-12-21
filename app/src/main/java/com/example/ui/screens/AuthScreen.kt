@@ -344,6 +344,15 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val trimmedPhone = phone.trim()
+                        if (trimmedPhone.isNotEmpty() && !com.example.model.isValidPkMobilePhone(trimmedPhone)) {
+                            errorMsg = if (strings.isUrdu) {
+                                "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)"
+                            } else {
+                                "Enter a valid Pakistani mobile number (03XX-XXXXXXX)"
+                            }
+                            return@Button
+                        }
                         errorMsg = null
                         isLoading = true
                         onGoogleSignInClicked(

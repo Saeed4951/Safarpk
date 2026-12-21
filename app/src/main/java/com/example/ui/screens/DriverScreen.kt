@@ -97,7 +97,9 @@ import com.example.ui.components.VehicleCategoryIconBadge
 import com.example.ui.components.VehicleIllustration
 import com.example.ui.components.WhatsAppGreen
 import com.example.ui.components.openPhoneDialer
+import com.example.ui.components.BackgroundAndBubbleCard
 import com.example.ui.components.openWhatsAppChat
+import com.example.ui.util.NetworkConnectionState
 import com.example.ui.util.RideAlertHelper
 import com.example.ui.theme.SafarAmber
 import com.example.ui.theme.SafarEmerald
@@ -125,15 +127,22 @@ fun DriverScreen(
     defaultUserPhone: String,
     commissionPercent: Int,
     activeTab: Int, // 0 = Requests, 1 = Wallet
+    connectionState: NetworkConnectionState = NetworkConnectionState.ONLINE,
+    bgModeEnabled: Boolean = true,
+    floatingBubbleEnabled: Boolean = true,
+    onToggleBgMode: (Boolean) -> Unit = {},
+    onToggleFloatingBubble: (Boolean) -> Unit = {},
+    onRetryNetwork: () -> Unit = {},
     onSelectDriver: (Long) -> Unit,
     onToggleOnline: (DriverEntity, Boolean) -> Unit,
     onAcceptOfferedFare: (RideRequestEntity, DriverEntity) -> Unit,
     onSendCounterOffer: (RideRequestEntity, DriverEntity, Int) -> Unit,
     onAdvanceRide: (Long, RideStatus) -> Unit,
     onRatePassenger: (Long, Int) -> Unit = { _, _ -> },
-    onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String) -> Unit,
-    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String) -> Unit,
+    onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
+    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String) -> Unit,
     onSendMessage: (Long, DriverEntity, String) -> Unit,
+    onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -172,11 +181,14 @@ fun DriverScreen(
     val isLowWallet = activeDriver.walletBalancePkr < PeshawarData.MIN_DRIVER_WALLET_PKR && !hasAnyFreeTrial
     val canReceiveRides = activeDriver.isApproved && !activeDriver.isBlocked && !isLowWallet
 
-    // Sound alert when a NEW matching OPEN ride arrives while driver is online and eligible
+    // Sound + top banner + system alert when a NEW matching OPEN ride arrives in driver's city (or intercity)
     val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
-    val matchingOpenRideIds = remember(openRides, activeDriver.vehicleCategory) {
+    val matchingOpenRideIds = remember(openRides, activeDriver.vehicleCategory, activeDriver.city) {
         val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
-        openRides.filter { driverCat.matchesCategoryId(it.vehicleCategory) }.map { it.id }
+        openRides.filter {
+            driverCat.matchesCategoryId(it.vehicleCategory) &&
+                com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
+        }.map { it.id }
     }
     LaunchedEffect(matchingOpenRideIds, canReceiveRides, activeDriver.isOnline) {
         if (seenRideIds.isEmpty() && matchingOpenRideIds.isNotEmpty()) {
@@ -188,6 +200,17 @@ fun DriverScreen(
             seenRideIds.addAll(brandNew)
             if (activeDriver.isOnline && canReceiveRides) {
                 RideAlertHelper.playNewRideAlert(context)
+                val latestRide = openRides.firstOrNull { it.id == brandNew.last() }
+                if (latestRide != null) {
+                    val title = if (strings.isUrdu) "نئی رائیڈ درخواست! (${latestRide.city})" else "New Ride Request! (${latestRide.city})"
+                    val body = if (strings.isUrdu) {
+                        "${latestRide.pickupAreaUr} ← ${latestRide.dropoffAreaUr} • Rs ${latestRide.offeredFarePkr}"
+                    } else {
+                        "${latestRide.pickupArea} → ${latestRide.dropoffArea} • Rs ${latestRide.offeredFarePkr}"
+                    }
+                    RideAlertHelper.showRideRequestNotification(context, title, body, latestRide.id)
+                    onShowAlertBanner(title, body, "RIDE")
+                }
             }
         }
     }
@@ -216,14 +239,17 @@ fun DriverScreen(
                     it.status == RideStatus.ARRIVED.name ||
                     it.status == RideStatus.IN_PROGRESS.name)
         }
-        val displayedOpenRides = remember(openRides, requestFilter, activeDriver.vehicleCategory) {
+        val displayedOpenRides = remember(openRides, requestFilter, activeDriver.vehicleCategory, activeDriver.city) {
+            val cityScoped = openRides.filter {
+                com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
+            }
             when (requestFilter) {
                 "MY_VEHICLE" -> {
                     val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
-                    openRides.filter { driverCat.matchesCategoryId(it.vehicleCategory) }
+                    cityScoped.filter { driverCat.matchesCategoryId(it.vehicleCategory) }
                 }
                 "INTERCITY" -> openRides.filter { it.isCityToCity }
-                else -> openRides
+                else -> cityScoped
             }
         }
 
@@ -546,6 +572,19 @@ fun DriverScreen(
                 }
             }
 
+            // Background Mode, Auto-Reconnect & Floating Screen Icon Card
+            item {
+                BackgroundAndBubbleCard(
+                    strings = strings,
+                    connectionState = connectionState,
+                    bgEnabled = bgModeEnabled,
+                    bubbleEnabled = floatingBubbleEnabled,
+                    onToggleBg = onToggleBgMode,
+                    onToggleBubble = onToggleFloatingBubble,
+                    onRetryNetwork = onRetryNetwork
+                )
+            }
+
             // Live Incoming Ride Requests Header + Filter Chips
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -744,12 +783,12 @@ fun DriverScreen(
         }
     }
 
-    // Wallet Top-Up Request Bottom Sheet (EasyPaisa / JazzCash + TID -> Admin Approval)
+    // Wallet Top-Up Request Bottom Sheet (EasyPaisa / JazzCash + TID + Screenshot Proof -> Admin Approval)
     if (showTopUpSheet) {
         TopUpRequestBottomSheet(
             strings = strings,
-            onSubmit = { amount, method, tid ->
-                onSubmitTopUpRequest(activeDriver.id, amount, method, tid)
+            onSubmit = { amount, method, tid, proofBase64 ->
+                onSubmitTopUpRequest(activeDriver.id, amount, method, tid, proofBase64)
             },
             onDismiss = { showTopUpSheet = false }
         )
@@ -762,8 +801,8 @@ fun DriverScreen(
                 strings = strings,
                 defaultName = defaultUserName,
                 defaultPhone = defaultUserPhone,
-                onSubmit = { name, phone, cat, model, year, plate, cnic, license ->
-                    onRegisterDriver(name, phone, cat, model, year, plate, cnic, license)
+                onSubmit = { name, phone, cat, model, year, plate, cnic, license, city ->
+                    onRegisterDriver(name, phone, cat, model, year, plate, cnic, license, city)
                     showRegisterSheet = false
                 },
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

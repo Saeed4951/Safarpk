@@ -188,10 +188,14 @@ fun PassengerScreen(
     currentRole: AppRole = AppRole.PASSENGER,
     darkTheme: Boolean = false,
     isNetworkConnected: Boolean = true,
+    connectionState: com.example.ui.util.NetworkConnectionState = if (isNetworkConnected) com.example.ui.util.NetworkConnectionState.ONLINE else com.example.ui.util.NetworkConnectionState.OFFLINE,
+    onRetryNetwork: () -> Unit = {},
     onRoleSelected: (AppRole) -> Unit = {},
     onToggleLanguage: () -> Unit = {},
     onToggleDarkTheme: () -> Unit = {},
     onLogout: () -> Unit = {},
+    onSelectCity: (String) -> Unit = {},
+    onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -219,12 +223,13 @@ fun PassengerScreen(
         coroutineScope.launch {
             when (val result = DeviceLocationHelper.fetchCurrentPickupLocation(context)) {
                 is GpsLocationResult.Success -> {
+                    onSelectCity(result.cityName)
                     onSetPickup(result.location)
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     gpsStatusMessage = if (strings.isUrdu) {
-                        "لائیو لوکیشن سیٹ ہو گئی: ${result.location.nameUr}"
+                        "لائیو لوکیشن سیٹ ہو گئی: ${result.location.nameUr} (${result.cityName})"
                     } else {
-                        "GPS pickup set: ${result.location.nameEn}"
+                        "GPS pickup set: ${result.location.nameEn} (${result.cityName})"
                     }
                 }
                 GpsLocationResult.PermissionDenied -> {
@@ -310,9 +315,14 @@ fun PassengerScreen(
         else allBids.filter { it.rideId == activeRide.id && it.status == BidStatus.PENDING.name }
     }
 
-    val realOnlineDriversInCat = remember(drivers, draft.selectedCategory, draft.isCityToCity) {
+    val realOnlineDriversInCat = remember(drivers, draft.selectedCategory, draft.isCityToCity, draft.activeCity) {
         drivers.count {
             it.isApproved && !it.isBlocked && it.isOnline &&
+                com.example.model.PakistanData.matchesDriverCity(
+                    isCityToCity = draft.isCityToCity,
+                    rideCity = draft.activeCity,
+                    driverCity = it.city
+                ) &&
                 com.example.model.DriverCommissionRules.canAcceptRide(
                     isCityToCity = draft.isCityToCity,
                     walletBalancePkr = it.walletBalancePkr,
@@ -320,6 +330,26 @@ fun PassengerScreen(
                     freeCityToCityLeft = it.freeCityToCityLeft
                 ) &&
                 draft.selectedCategory.matchesCategoryId(it.vehicleCategory)
+        }
+    }
+
+    // Play sound + top banner + system notification when assigned driver ARRIVES
+    var lastObservedRideStatus by remember(activeRide?.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(activeRide?.id, activeRide?.status) {
+        val ride = activeRide ?: return@LaunchedEffect
+        val prev = lastObservedRideStatus
+        lastObservedRideStatus = ride.status
+        if (prev != null && prev != RideStatus.ARRIVED.name && ride.status == RideStatus.ARRIVED.name) {
+            val driverLabel = ride.acceptedDriverName ?: (if (strings.isUrdu) "ڈرائیور" else "Your driver")
+            val title = if (strings.isUrdu) "ڈرائیور پہنچ گیا ہے!" else "Driver Has Arrived!"
+            val body = if (strings.isUrdu) {
+                "$driverLabel پک اپ پوائنٹ پر آپ کا انتظار کر رہے ہیں"
+            } else {
+                "$driverLabel is waiting at your pickup point"
+            }
+            RideAlertHelper.playDriverArrivedChime()
+            RideAlertHelper.showDriverArrivedNotification(context, title, body, ride.id)
+            onShowAlertBanner(title, body, "ARRIVED")
         }
     }
 
@@ -334,6 +364,17 @@ fun PassengerScreen(
         if (brandNew.isNotEmpty()) {
             seenBidIds.addAll(brandNew)
             RideAlertHelper.playNewBidPing()
+            val latestBid = incomingBids.firstOrNull { it.id == brandNew.last() }
+            if (latestBid != null) {
+                val title = if (strings.isUrdu) "نئی ڈرائیور آفر موصول!" else "New Driver Fare Offer!"
+                val body = if (strings.isUrdu) {
+                    "${latestBid.driverName} (${latestBid.vehicleModel}) • Rs ${latestBid.offeredFarePkr} • ${latestBid.etaMinutes} منٹ"
+                } else {
+                    "${latestBid.driverName} (${latestBid.vehicleModel}) • Rs ${latestBid.offeredFarePkr} • ${latestBid.etaMinutes} min away"
+                }
+                RideAlertHelper.showNewBidNotification(context, title, body, latestBid.id)
+                onShowAlertBanner(title, body, "BID")
+            }
         }
     }
 
@@ -346,6 +387,10 @@ fun PassengerScreen(
         isAccountSuspended = isAccountSuspended,
         isLocatingGps = isLocatingGps,
         isNetworkConnected = isNetworkConnected,
+        connectionState = connectionState,
+        onRetryNetwork = onRetryNetwork,
+        onSelectCity = onSelectCity,
+        activeRideStatus = activeRide?.status,
         currentRole = currentRole,
         darkTheme = darkTheme,
         onRoleSelected = onRoleSelected,
@@ -411,6 +456,11 @@ fun PassengerScreen(
                 if (activeRide.status == RideStatus.OPEN.name) {
                     val onlineForRide = drivers.count {
                         it.isApproved && !it.isBlocked && it.isOnline &&
+                            com.example.model.PakistanData.matchesDriverCity(
+                                isCityToCity = activeRide.isCityToCity,
+                                rideCity = activeRide.city,
+                                driverCity = it.city
+                            ) &&
                             com.example.model.DriverCommissionRules.canAcceptRide(
                                 isCityToCity = activeRide.isCityToCity,
                                 walletBalancePkr = it.walletBalancePkr,

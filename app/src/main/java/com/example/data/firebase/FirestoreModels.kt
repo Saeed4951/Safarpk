@@ -87,6 +87,8 @@ data class WalletTopUpDoc(
     val referenceTid: String = "",
     val status: String = "PENDING",
     val reviewedBy: String? = null,
+    val driverCity: String = "Peshawar",
+    val proofImageBase64: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -101,7 +103,9 @@ data class WalletTopUpRequest(
     val method: String,
     val referenceTid: String,
     val status: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val driverCity: String = "Peshawar",
+    val proofImageBase64: String? = null
 )
 
 data class DriverPrivateInfo(
@@ -143,6 +147,7 @@ data class RideDoc(
     val passengerRating: Long = 0L,
     val driverRating: Long = 0L,
     val startPin: String = "",
+    val city: String = "Peshawar",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -260,6 +265,7 @@ fun RideDoc.toEntity(numericId: Long, driverNumericId: Long?): RideRequestEntity
     passengerRating = passengerRating.toInt(),
     driverRating = driverRating.toInt(),
     startPin = startPin,
+    city = city.ifBlank { "Peshawar" },
     createdAt = createdAt.toEpochMillis()
 )
 
