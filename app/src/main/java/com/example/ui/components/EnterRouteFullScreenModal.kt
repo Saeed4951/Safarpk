@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -79,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -135,6 +138,8 @@ fun EnterRouteFullScreenModal(
     onRequestRide: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -192,7 +197,7 @@ fun EnterRouteFullScreenModal(
     }
     DisposableEffect(Unit) {
         onDispose {
-            keyboard?.hide()
+            imm.hideSoftInputFromWindow(view.windowToken, 0)
         }
     }
 
@@ -328,7 +333,7 @@ fun EnterRouteFullScreenModal(
                     )
                     IconButton(
                         onClick = {
-                            keyboard?.hide()
+                            imm.hideSoftInputFromWindow(view.windowToken, 0)
                             onDismiss()
                         },
                         modifier = Modifier
@@ -391,7 +396,7 @@ fun EnterRouteFullScreenModal(
                                     IconButton(
                                         onClick = {
                                             pickupFieldEdited = true
-                                            keyboard?.hide()
+                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
                                             onSelectOnMap("FROM")
                                         },
                                         modifier = Modifier.testTag("select_pickup_on_map_button")
@@ -429,7 +434,7 @@ fun EnterRouteFullScreenModal(
                                     IconButton(
                                         onClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            keyboard?.hide()
+                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
                                             onSelectOnMap("TO")
                                         },
                                         modifier = Modifier.testTag("select_on_map_button")
@@ -607,7 +612,7 @@ fun EnterRouteFullScreenModal(
                                     toText = if (strings.isUrdu) route.toUr else route.toEn
                                     destinationChosen = true
                                     focusManager.clearFocus(force = true)
-                                    keyboard?.hide()
+                                    imm.hideSoftInputFromWindow(view.windowToken, 0)
                                 },
                                 onToggleSave = {},
                                 testTag = "modal_city_row_${route.id}"
@@ -697,7 +702,7 @@ fun EnterRouteFullScreenModal(
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
                                             focusManager.clearFocus(force = true)
-                                            keyboard?.hide()
+                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
                                         }
                                     },
                                     onToggleSave = {
@@ -743,7 +748,7 @@ fun EnterRouteFullScreenModal(
                                             toText = customVillagePlace.nameEn
                                             destinationChosen = true
                                             focusManager.clearFocus(force = true)
-                                            keyboard?.hide()
+                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
                                         }
                                     },
                                     onToggleSave = {
@@ -817,7 +822,7 @@ fun EnterRouteFullScreenModal(
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
                                             focusManager.clearFocus(force = true)
-                                            keyboard?.hide()
+                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
                                         }
                                     },
                                     onToggleSave = {
@@ -1029,7 +1034,7 @@ fun EnterRouteFullScreenModal(
                             Button(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    keyboard?.hide()
+                                    imm.hideSoftInputFromWindow(view.windowToken, 0)
                                     onRequestRide()
                                     onDismiss()
                                 },
