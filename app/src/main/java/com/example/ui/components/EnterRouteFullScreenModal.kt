@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -164,6 +166,7 @@ fun EnterRouteFullScreenModal(
         )
     }
     var destinationChosen by remember { mutableStateOf(initialDestinationChosen) }
+    var isTypingRoute by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableStateOf("SUGGESTED") } // "SUGGESTED" | "SAVED"
     var savedPlaces by remember { mutableStateOf(SavedPlacesStore.load(context)) }
     var pendingTagTarget by remember { mutableStateOf<PeshawarLocation?>(null) }
@@ -316,7 +319,12 @@ fun EnterRouteFullScreenModal(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+            ) {
                 // 1. Header Row: "Enter your route" + Close (X) button at top right
                 Row(
                     modifier = Modifier
@@ -386,8 +394,17 @@ fun EnterRouteFullScreenModal(
                                 isFocused = activeField == "FROM",
                                 isDark = isDark,
                                 focusRequester = fromFocus,
-                                onFocused = { activeField = "FROM" },
+                                enabled = isTypingRoute,
+                                onEnableTyping = {
+                                    isTypingRoute = true
+                                    activeField = "FROM"
+                                },
+                                onFocused = {
+                                    isTypingRoute = true
+                                    activeField = "FROM"
+                                },
                                 onClear = {
+                                    isTypingRoute = true
                                     pickupFieldEdited = true
                                     fromText = ""
                                     activeField = "FROM"
@@ -424,8 +441,17 @@ fun EnterRouteFullScreenModal(
                                 isFocused = activeField == "TO",
                                 isDark = isDark,
                                 focusRequester = toFocus,
-                                onFocused = { activeField = "TO" },
+                                enabled = isTypingRoute,
+                                onEnableTyping = {
+                                    isTypingRoute = true
+                                    activeField = "TO"
+                                },
+                                onFocused = {
+                                    isTypingRoute = true
+                                    activeField = "TO"
+                                },
                                 onClear = {
+                                    isTypingRoute = true
                                     toText = ""
                                     destinationChosen = false
                                     activeField = "TO"
@@ -591,7 +617,7 @@ fun EnterRouteFullScreenModal(
 
                 // 4. Vertical List: Suggested (Live OSM + Local Peshawar) OR Saved Bookmarks OR Intercity Routes
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.heightIn(max = 400.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     if (draft.isCityToCity && selectedTab == "SUGGESTED") {
@@ -611,6 +637,7 @@ fun EnterRouteFullScreenModal(
                                     fromText = if (strings.isUrdu) route.fromUr else route.fromEn
                                     toText = if (strings.isUrdu) route.toUr else route.toEn
                                     destinationChosen = true
+                                    isTypingRoute = false
                                     focusManager.clearFocus(force = true)
                                     imm.hideSoftInputFromWindow(view.windowToken, 0)
                                 },
@@ -701,6 +728,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
+                                            isTypingRoute = false
                                             focusManager.clearFocus(force = true)
                                             imm.hideSoftInputFromWindow(view.windowToken, 0)
                                         }
@@ -747,6 +775,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(customVillagePlace)
                                             toText = customVillagePlace.nameEn
                                             destinationChosen = true
+                                            isTypingRoute = false
                                             focusManager.clearFocus(force = true)
                                             imm.hideSoftInputFromWindow(view.windowToken, 0)
                                         }
@@ -821,6 +850,7 @@ fun EnterRouteFullScreenModal(
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             destinationChosen = true
+                                            isTypingRoute = false
                                             focusManager.clearFocus(force = true)
                                             imm.hideSoftInputFromWindow(view.windowToken, 0)
                                         }
@@ -1075,12 +1105,21 @@ private fun RouteInputBox(
     isFocused: Boolean,
     isDark: Boolean,
     focusRequester: FocusRequester,
+    enabled: Boolean,
+    onEnableTyping: () -> Unit,
     onFocused: () -> Unit,
     onClear: () -> Unit,
     trailingAction: @Composable () -> Unit,
     testTag: String
 ) {
     val activeBorder = if (isDark) SafarLime else SafarEmeraldVibrant
+    var wasEnabled by remember { mutableStateOf(enabled) }
+    LaunchedEffect(enabled, isFocused) {
+        if (enabled && isFocused && !wasEnabled) {
+            focusRequester.requestFocus()
+        }
+        wasEnabled = enabled
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (isDark) Color(0xFF1A2420) else Color(0xFFF3F6F4),
@@ -1106,7 +1145,12 @@ private fun RouteInputBox(
                     .background(dotColor)
             )
             Spacer(Modifier.width(12.dp))
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = !enabled, onClick = onEnableTyping),
+                contentAlignment = Alignment.CenterStart
+            ) {
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
@@ -1120,6 +1164,7 @@ private fun RouteInputBox(
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
+                    enabled = enabled,
                     singleLine = true,
                     textStyle = TextStyle(
                         color = MaterialTheme.colorScheme.onSurface,
