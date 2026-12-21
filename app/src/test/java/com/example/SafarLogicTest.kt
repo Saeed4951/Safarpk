@@ -163,10 +163,25 @@ class SafarLogicTest {
             "airport",
             "haji_camp",
             "charsadda_adda",
-            "ring_road"
+            "ring_road",
+            "kth_hospital",
+            "faisal_movers_adda",
+            "uop_campus"
         ).forEach { expectedId ->
             assertTrue("Missing Peshawar landmark: $expectedId", expectedId in ids)
         }
+
+        val hayatabad = PeshawarData.intracityLocations.first { it.id == "hayatabad_1" }
+        val saddar = PeshawarData.intracityLocations.first { it.id == "saddar" }
+        val km = PeshawarData.roadDistanceKm(hayatabad.lat, hayatabad.lon, saddar.lat, saddar.lon)
+        assertTrue("Expected realistic road distance Hayatabad->Saddar, got $km", km in 6.0..18.0)
+        assertEquals("saddar", PeshawarData.findNearestLandmark(saddar.lat + 0.0005, saddar.lon - 0.0005).id)
+
+        // Nominatim local Peshawar fallback search
+        val kthMatches = com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("kth")
+        assertTrue("Expected KTH in local fallback search", kthMatches.any { it.id == "kth_hospital" })
+        val urduMatches = com.example.data.maps.NominatimGeocodingClient.searchLocalLandmarks("کارخانو")
+        assertTrue("Expected Karkhano in Urdu fallback search", urduMatches.any { it.id == "karkhano" })
     }
 }
 

@@ -4,13 +4,21 @@ import android.util.Log
 import com.example.model.PeshawarLocation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 import org.osmdroid.util.GeoPoint
-import java.util.concurrent.ConcurrentHashMap
+import java.io.IOException
+import java.util.Collections
+import java.util.LinkedHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -32,6 +40,8 @@ object OsrmRoutingClient {
     private const val TAG = "OsrmRouting"
     private const val OSRM_BASE = "https://router.project-osrm.org/route/v1/driving"
 
+    private const val MAX_CACHE_ENTRIES = 20
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
@@ -39,7 +49,28 @@ object OsrmRoutingClient {
             .build()
     }
 
-    private val cache = ConcurrentHashMap<String, OsrmRouteResult>()
+    private val cache: MutableMap<String, OsrmRouteResult> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, OsrmRouteResult>(MAX_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OsrmRouteResult>?): Boolean =
+                size > MAX_CACHE_ENTRIES
+        }
+    )
+
+    private suspend fun OkHttpClient.awaitCancellable(request: Request): Response =
+        suspendCancellableCoroutine { cont ->
+            val call = newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (cont.isActive) cont.resume(response)
+                    else response.close()
+                }
+            })
+        }
 
     internal fun routeCacheKey(a: PeshawarLocation, b: PeshawarLocation): String =
         String.format(java.util.Locale.US, "%.4f,%.4f->%.4f,%.4f", a.lat, a.lon, b.lat, b.lon)
@@ -83,7 +114,7 @@ object OsrmRoutingClient {
                 .get()
                 .build()
             try {
-                client.newCall(request).execute().use { response ->
+                client.awaitCancellable(request).use { response ->
                     if (!response.isSuccessful) {
                         Log.w(TAG, "OSRM HTTP ${response.code}, using fallback distance")
                         return@withContext estimateFallbackRoute(pickup, dropoff)

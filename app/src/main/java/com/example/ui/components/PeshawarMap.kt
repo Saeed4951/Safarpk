@@ -97,7 +97,12 @@ fun PeshawarInteractiveMap(
     isLoadingRoute: Boolean,
     onlineDriversCount: Int = 0,
     onLocationTap: (PeshawarLocation) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fullBleedMode: Boolean = false,
+    centerPickupPinMode: Boolean = false,
+    recenterSignal: Int = 0,
+    isSuspended: Boolean = false,
+    onUserPanCenterChanged: ((Double, Double) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -105,7 +110,7 @@ fun PeshawarInteractiveMap(
     val mapCd = stringResource(R.string.cd_peshawar_map)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
 
-    // Initialize osmdroid once with private internal cache tuned for 2GB/3GB RAM phones
+    // Initialize osmdroid once with tight cache limits tuned for low-RAM Android devices
     remember(context) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val isLowRam = am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 256
@@ -115,9 +120,9 @@ fun PeshawarInteractiveMap(
             userAgentValue = context.packageName
             osmdroidBasePath = osmdroidBase
             osmdroidTileCache = osmdroidTiles
-            tileFileSystemCacheMaxBytes = if (isLowRam) 12L * 1024L * 1024L else 24L * 1024L * 1024L
+            tileFileSystemCacheMaxBytes = if (isLowRam) 8L * 1024L * 1024L else 16L * 1024L * 1024L
             tileDownloadThreads = if (isLowRam) 1.toShort() else 2.toShort()
-            cacheMapTileCount = if (isLowRam) 6.toShort() else 12.toShort()
+            cacheMapTileCount = if (isLowRam) 4.toShort() else 8.toShort()
         }
         true
     }
@@ -127,6 +132,7 @@ fun PeshawarInteractiveMap(
     }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+    var isUserDragging by remember { mutableStateOf(false) }
 
     val pickupDrawable = remember(context) {
         createPinDrawable(context, SafarEmerald.toArgb(), android.graphics.Color.WHITE, 14f, 4f)
@@ -137,18 +143,45 @@ fun PeshawarInteractiveMap(
     val dropoffDrawable = remember(context) {
         createPinDrawable(context, SafarRed.toArgb(), android.graphics.Color.WHITE, 14f, 4f)
     }
-    val hubDrawable = remember(context, isDark) {
-        val stroke = if (isDark) SafarLime.toArgb() else SafarEmerald.toArgb()
-        createPinDrawable(context, android.graphics.Color.WHITE, stroke, 7f, 2.5f)
+    val hubDrawableLight = remember(context) {
+        createPinDrawable(context, android.graphics.Color.WHITE, SafarEmerald.toArgb(), 7f, 2.5f)
     }
+    val hubDrawableDark = remember(context) {
+        createPinDrawable(context, android.graphics.Color.WHITE, SafarLime.toArgb(), 7f, 2.5f)
+    }
+    val hubDrawable = if (isDark) hubDrawableDark else hubDrawableLight
     val carDotDrawable = remember(context) {
         createPinDrawable(context, SafarLime.toArgb(), SafarEmerald.toArgb(), 8f, 2.5f)
+    }
+
+    // Recycle all custom pin Bitmaps cleanly only when composable leaves memory
+    DisposableEffect(Unit) {
+        onDispose {
+            cleanupMapView(mapViewRef)
+            mapViewRef = null
+            listOf(
+                pickupDrawable,
+                gpsPickupDrawable,
+                dropoffDrawable,
+                hubDrawableLight,
+                hubDrawableDark,
+                carDotDrawable
+            ).forEach { d ->
+                (d as? BitmapDrawable)?.bitmap?.takeIf { !it.isRecycled }?.recycle()
+            }
+        }
+    }
+
+    // Pause/resume tile downloads & redraws when full-screen modal covers the map
+    LaunchedEffect(isSuspended, mapViewRef) {
+        val map = mapViewRef ?: return@LaunchedEffect
+        if (isSuspended) map.onPause() else map.onResume()
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> mapViewRef?.onResume()
+                Lifecycle.Event.ON_RESUME -> if (!isSuspended) mapViewRef?.onResume()
                 Lifecycle.Event.ON_PAUSE -> mapViewRef?.onPause()
                 else -> {}
             }
@@ -156,13 +189,14 @@ fun PeshawarInteractiveMap(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            mapViewRef?.onDetach()
+            cleanupMapView(mapViewRef)
+            mapViewRef = null
         }
     }
 
     fun fitRouteBounds(map: MapView, points: List<GeoPoint>) {
         if (points.size == 1) {
-            map.controller.animateTo(points.first(), 14.0, 450L)
+            map.controller.animateTo(points.first(), 14.5, 450L)
             return
         }
         var minLat = Double.MAX_VALUE
@@ -184,25 +218,47 @@ fun PeshawarInteractiveMap(
             minLon - lonPad
         )
         map.post {
-            runCatching { map.zoomToBoundingBox(box, true, 64) }
+            runCatching { map.zoomToBoundingBox(box, true, if (fullBleedMode) 110 else 64) }
         }
     }
 
-    LaunchedEffect(activeRoute.points, mapViewRef) {
+    LaunchedEffect(activeRoute.points, mapViewRef, centerPickupPinMode, pickup.lat, pickup.lon) {
         val map = mapViewRef ?: return@LaunchedEffect
         delay(220L) // Debounce map camera animation on weak 3G / rapid taps
-        fitRouteBounds(map, activeRoute.points)
+        if (centerPickupPinMode && !isUserDragging) {
+            map.controller.animateTo(GeoPoint(pickup.lat, pickup.lon), 14.6, 380L)
+        } else if (!centerPickupPinMode) {
+            fitRouteBounds(map, activeRoute.points)
+        }
     }
 
-    Box(
-        modifier = modifier
+    LaunchedEffect(recenterSignal) {
+        if (recenterSignal > 0) {
+            val map = mapViewRef ?: return@LaunchedEffect
+            if (centerPickupPinMode) {
+                map.controller.animateTo(GeoPoint(pickup.lat, pickup.lon), 15.0, 400L)
+            } else {
+                fitRouteBounds(map, activeRoute.points)
+            }
+        }
+    }
+
+    val containerModifier = if (fullBleedMode) {
+        modifier
+            .fillMaxSize()
+            .background(if (isDark) Color(0xFF0E1412) else Color(0xFFEAF3EC))
+            .semantics { contentDescription = mapCd }
+    } else {
+        modifier
             .fillMaxWidth()
             .height(260.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(if (isDark) Color(0xFF102016) else Color(0xFFEAF3EC))
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
             .semantics { contentDescription = mapCd }
-    ) {
+    }
+
+    Box(modifier = containerModifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -212,16 +268,22 @@ fun PeshawarInteractiveMap(
                     isTilesScaledToDpi = true
                     minZoomLevel = 10.5
                     maxZoomLevel = 18.5
-                    controller.setZoom(13.0)
-                    controller.setCenter(GeoPoint(34.0017, 71.5030)) // Peshawar center
-                    // Allow smooth map panning inside LazyColumn
+                    controller.setZoom(if (centerPickupPinMode) 14.6 else 13.0)
+                    controller.setCenter(GeoPoint(pickup.lat, pickup.lon))
+                    // Allow smooth map panning inside scrollable parents
                     setOnTouchListener { v, event ->
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                isUserDragging = true
                                 v.parent?.requestDisallowInterceptTouchEvent(true)
                             }
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                                 v.parent?.requestDisallowInterceptTouchEvent(false)
+                                if (centerPickupPinMode && onUserPanCenterChanged != null) {
+                                    val c = mapCenter
+                                    onUserPanCenterChanged(c.latitude, c.longitude)
+                                }
+                                isUserDragging = false
                             }
                         }
                         false
@@ -229,8 +291,21 @@ fun PeshawarInteractiveMap(
                     mapViewRef = this
                 }
             },
+            onRelease = { map ->
+                cleanupMapView(map)
+                if (mapViewRef === map) mapViewRef = null
+            },
             update = { map ->
-                // Dark mode tile inversion
+                if (isSuspended) return@AndroidView
+
+                // Dark mode tile inversion (only apply when changed)
+                val themeTag = if (isDark) "dark" else "light"
+                val overlaySignature = "$themeTag|${pickup.id}|${pickup.lat}|${pickup.lon}|" +
+                    "${dropoff.id}|${dropoff.lat}|${dropoff.lon}|${activeRoute.points.size}|" +
+                    "${activeRoute.isLiveRoadRoute}|$onlineDriversCount|$isUrdu|${selectedCategory.id}"
+                if (map.tag == overlaySignature) return@AndroidView
+                map.tag = overlaySignature
+
                 map.overlayManager.tilesOverlay.setColorFilter(
                     if (isDark) TilesOverlay.INVERT_COLORS else null
                 )
@@ -326,104 +401,125 @@ fun PeshawarInteractiveMap(
             }
         )
 
-        // Top floating badges: Live OSM status + exact km/duration
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = SafarEmerald.copy(alpha = 0.92f),
-                shadowElevation = 3.dp
+        // Hide built-in floating chrome when the sleek full-bleed booking home overlays its own
+        if (!fullBleedMode) {
+            // Top floating badges: Live OSM status + exact km/duration
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = SafarEmerald.copy(alpha = 0.92f),
+                    shadowElevation = 3.dp
                 ) {
-                    if (isLoadingRoute) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(10.dp),
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (isLoadingRoute) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(10.dp),
+                                color = SafarLime,
+                                strokeWidth = 1.5.dp
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (activeRoute.isLiveRoadRoute) SafarLime else Color(0xFFFFC107))
+                            )
+                        }
+                        Text(
+                            text = when {
+                                isSearchingDrivers -> if (isUrdu) "ڈرائیور تلاش جاری..." else "Finding drivers..."
+                                activeRoute.isLiveRoadRoute -> if (isUrdu) "اوپن اسٹریٹ میپ لائیو" else "OSM Road Route"
+                                else -> if (isUrdu) "پشاور نقشہ" else "Peshawar Map"
+                            },
                             color = SafarLime,
-                            strokeWidth = 1.5.dp
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (activeRoute.isLiveRoadRoute) SafarLime else Color(0xFFFFC107))
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = SafarLime,
+                    shadowElevation = 3.dp
+                ) {
+                    val distText = "${activeRoute.distanceKm}"
+                    val minText = "${activeRoute.durationMinutes}"
                     Text(
-                        text = when {
-                            isSearchingDrivers -> if (isUrdu) "ڈرائیور تلاش جاری..." else "Finding drivers..."
-                            activeRoute.isLiveRoadRoute -> if (isUrdu) "اوپن اسٹریٹ میپ لائیو" else "OSM Road Route"
-                            else -> if (isUrdu) "پشاور نقشہ" else "Peshawar Map"
-                        },
-                        color = SafarLime,
+                        text = if (isUrdu) "$distText کلومیٹر • $minText منٹ" else "$distText km • $minText min",
+                        color = SafarLimeInk,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = SafarLime,
-                shadowElevation = 3.dp
+            // Bottom-right recenter button (48.dp accessible target)
+            SmallFloatingActionButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    mapViewRef?.let { fitRouteBounds(it, activeRoute.points) }
+                },
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .size(48.dp)
+                    .testTag("map_recenter_button")
             ) {
-                val distText = "${activeRoute.distanceKm}"
-                val minText = "${activeRoute.durationMinutes}"
-                Text(
-                    text = if (isUrdu) "$distText کلومیٹر • $minText منٹ" else "$distText km • $minText min",
-                    color = SafarLimeInk,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                Icon(
+                    imageVector = Icons.Rounded.MyLocation,
+                    contentDescription = if (isUrdu) "نقشہ دوبارہ مرکز میں لائیں" else "Recenter map on route",
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
 
-        // Bottom-left attribution required by OpenStreetMap usage policy
+        // Attribution required by OpenStreetMap usage policy
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(8.dp),
+                .padding(horizontal = 8.dp, vertical = if (fullBleedMode) 30.dp else 8.dp),
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
         ) {
             Text(
-                text = "© OpenStreetMap • OSRM",
+                text = "© OpenStreetMap",
                 fontSize = 9.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
+    }
+}
 
-        // Bottom-right recenter button (48.dp accessible target)
-        SmallFloatingActionButton(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                mapViewRef?.let { fitRouteBounds(it, activeRoute.points) }
-            },
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp)
-                .size(48.dp)
-                .testTag("map_recenter_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MyLocation,
-                contentDescription = if (isUrdu) "نقشہ دوبارہ مرکز میں لائیں" else "Recenter map on route",
-                modifier = Modifier.size(20.dp)
-            )
+private fun cleanupMapView(map: MapView?) {
+    if (map == null) return
+    runCatching {
+        map.tag = null
+        map.setOnTouchListener(null)
+        map.overlays.forEach { overlay ->
+            if (overlay is Marker) {
+                overlay.setOnMarkerClickListener(null)
+                overlay.closeInfoWindow()
+            }
         }
+        map.overlays.clear()
+        map.onPause()
+        map.tileProvider?.clearTileCache()
+        map.onDetach()
     }
 }
 

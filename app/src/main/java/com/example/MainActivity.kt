@@ -285,52 +285,56 @@ private fun AuthenticatedSafarApp(
             indicatorColor = SafarLime
         )
 
+        val useFullBleedPassengerHome = session.currentRole == AppRole.PASSENGER && passengerTab == 0
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets.navigationBars,
             topBar = {
-                Column(modifier = Modifier.statusBarsPadding()) {
-                    SafarTopHeader(
-                        strings = strings,
-                        currentRole = session.currentRole,
-                        onRoleSelected = viewModel::switchRole,
-                        onToggleLanguage = viewModel::toggleLanguage,
-                        darkTheme = darkTheme,
-                        onToggleDarkTheme = viewModel::toggleDarkMode,
-                        onLogout = onSignOut
-                    )
-                    AnimatedVisibility(visible = !isNetworkConnected) {
-                        Surface(
-                            color = Color(0xFF92400E),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.WifiOff,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = if (isUrdu) "انٹرنیٹ سگنل کمزور ہے • دوبارہ رابطہ ہو رہا ہے..." else "Weak 3G/4G • Reconnecting...",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
+                if (!useFullBleedPassengerHome) {
+                    Column(modifier = Modifier.statusBarsPadding()) {
+                        SafarTopHeader(
+                            strings = strings,
+                            currentRole = session.currentRole,
+                            onRoleSelected = viewModel::switchRole,
+                            onToggleLanguage = viewModel::toggleLanguage,
+                            darkTheme = darkTheme,
+                            onToggleDarkTheme = viewModel::toggleDarkMode,
+                            onLogout = onSignOut
+                        )
+                        AnimatedVisibility(visible = !isNetworkConnected) {
+                            Surface(
+                                color = Color(0xFF92400E),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WifiOff,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (isUrdu) "انٹرنیٹ سگنل کمزور ہے • دوبارہ رابطہ ہو رہا ہے..." else "Weak 3G/4G • Reconnecting...",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = SafarLime,
+                                        trackColor = Color(0xFF78350F)
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = SafarLime,
-                                    trackColor = Color(0xFF78350F)
-                                )
                             }
                         }
                     }
@@ -489,6 +493,13 @@ private fun AuthenticatedSafarApp(
                             viewModel.sendRideMessage(rideId, "PASSENGER", session.userName, text)
                         },
                         isAccountSuspended = isUserBlocked,
+                        currentRole = session.currentRole,
+                        darkTheme = darkTheme,
+                        isNetworkConnected = isNetworkConnected,
+                        onRoleSelected = viewModel::switchRole,
+                        onToggleLanguage = viewModel::toggleLanguage,
+                        onToggleDarkTheme = viewModel::toggleDarkMode,
+                        onLogout = onSignOut,
                         modifier = Modifier.padding(innerPadding)
                     )
 

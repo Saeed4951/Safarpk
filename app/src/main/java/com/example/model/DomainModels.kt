@@ -179,7 +179,10 @@ object PeshawarData {
         PeshawarLocation("hayatabad_7", "Hayatabad Phase 7", "حیات آباد فیز 7", 0.08f, 0.46f, "Phase 7 Terminal", "فیز 7 ٹرمینل", lat = 33.9722, lon = 71.4125),
         PeshawarLocation("hmc_hospital", "HMC Hospital", "ایچ ایم سی ہسپتال", 0.13f, 0.57f, "Hayatabad Medical Complex", "حیات آباد میڈیکل کمپلیکس", lat = 33.9866, lon = 71.4326),
         PeshawarLocation("haji_camp", "Haji Camp Adda", "حاجی کیمپ اڈہ", 0.89f, 0.36f, "GT Road Bus Terminal", "جی ٹی روڈ اڈہ", lat = 34.0177, lon = 71.5947),
-        PeshawarLocation("charsadda_adda", "Charsadda Adda", "چارسدہ اڈہ", 0.78f, 0.18f, "Charsadda Road Terminal", "چارسدہ روڈ اڈہ", lat = 34.0279, lon = 71.5762)
+        PeshawarLocation("charsadda_adda", "Charsadda Adda", "چارسدہ اڈہ", 0.78f, 0.18f, "Charsadda Road Terminal", "چارسدہ روڈ اڈہ", lat = 34.0279, lon = 71.5762),
+        PeshawarLocation("kth_hospital", "Khyber Teaching Hospital (KTH)", "خیبر ٹیچنگ ہسپتال (KTH)", 0.42f, 0.56f, "University Road, Near Board", "یونیورسٹی روڈ، نزد بورڈ", lat = 34.0007, lon = 71.4906),
+        PeshawarLocation("faisal_movers_adda", "Faisal Movers Adda", "فیصل موورز اڈہ", 0.86f, 0.34f, "GT Road / Ring Road Terminal", "جی ٹی روڈ ٹرمینل", lat = 34.0185, lon = 71.5880),
+        PeshawarLocation("uop_campus", "University of Peshawar", "پشاور یونیورسٹی", 0.36f, 0.44f, "Main Campus Gate, Univ. Road", "مین کیمپس گیٹ، یونیورسٹی روڈ", lat = 34.0079, lon = 71.4840)
     )
 
     val cityToCityRoutes = listOf(
@@ -250,6 +253,34 @@ object PeshawarData {
         val dist = kotlin.math.sqrt(dx * dx + dy * dy)
         return (dist * 10).toInt().coerceAtLeast(18) / 10.0
     }
+
+    /**
+     * Computes approximate road distance (km) between two GPS coordinates using Haversine formula
+     * multiplied by a 1.25x Peshawar urban road factor, rounded to 1 decimal place.
+     */
+    fun roadDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val sinLat = kotlin.math.sin(dLat / 2.0)
+        val sinLon = kotlin.math.sin(dLon / 2.0)
+        val a = sinLat * sinLat +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            sinLon * sinLon
+        val c = 2.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt((1.0 - a).coerceAtLeast(0.0)))
+        val roadKm = r * c * 1.25
+        return kotlin.math.round(roadKm * 10.0) / 10.0
+    }
+
+    /**
+     * Fast zero-network lookup returning the closest Peshawar landmark to the given map center.
+     */
+    fun findNearestLandmark(lat: Double, lon: Double): PeshawarLocation =
+        intracityLocations.minByOrNull { loc ->
+            val dLat = loc.lat - lat
+            val dLon = loc.lon - lon
+            dLat * dLat + dLon * dLon
+        } ?: intracityLocations.first()
 }
 
 object DriverCommissionRules {

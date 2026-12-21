@@ -1,0 +1,1279 @@
+package com.example.ui.components
+
+import android.app.ActivityManager
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.maps.DeviceLocationHelper
+import com.example.localization.AppStrings
+import com.example.model.AppRole
+import com.example.model.CityRoute
+import com.example.model.PeshawarData
+import com.example.model.PeshawarLocation
+import com.example.model.VehicleCategory
+import com.example.ui.BookingDraft
+import com.example.ui.theme.SafarEmerald
+import com.example.ui.theme.SafarEmeraldVibrant
+import com.example.ui.theme.SafarLime
+import com.example.ui.theme.SafarLimeInk
+import com.example.ui.theme.SafarRed
+import com.example.ui.theme.SafarSky
+
+private val INDRIVE_CARD_ORDER = listOf(
+    VehicleCategory.ECONOMY,        // Mini
+    VehicleCategory.MOTO,           // Moto
+    VehicleCategory.RICKSHAW,       // Auto
+    VehicleCategory.AC_RIDE,        // Ride A/C
+    VehicleCategory.CITY_TO_CITY,   // City to city
+    VehicleCategory.COMFORT,        // Comfort
+    VehicleCategory.PREMIUM_COMFORT // Premium
+)
+
+private val SMART_PESHAWAR_PLACE_IDS = listOf(
+    "hayatabad_1",
+    "kth_hospital",
+    "hmc_hospital",
+    "uop_campus",
+    "saddar",
+    "karkhano",
+    "faisal_movers_adda",
+    "airport",
+    "hayatabad_2",
+    "hayatabad_3",
+    "hayatabad_4",
+    "hayatabad_5",
+    "hayatabad_6",
+    "hayatabad_7",
+    "haji_camp",
+    "charsadda_adda",
+    "ring_road"
+)
+
+private val POPULAR_INTERCITY_IDS = listOf(
+    "pew_isb",
+    "pew_mardan",
+    "pew_nowshera",
+    "pew_swat",
+    "pew_charsadda",
+    "pew_kohat",
+    "pew_lhr"
+)
+
+private fun shortVehicleLabel(category: VehicleCategory, isUrdu: Boolean): String = when (category) {
+    VehicleCategory.ECONOMY -> if (isUrdu) "منی" else "Mini"
+    VehicleCategory.MOTO -> if (isUrdu) "موٹو" else "Moto"
+    VehicleCategory.RICKSHAW -> if (isUrdu) "آٹو" else "Auto"
+    VehicleCategory.AC_RIDE -> if (isUrdu) "اے سی رائیڈ" else "Ride A/C"
+    VehicleCategory.CITY_TO_CITY -> if (isUrdu) "شہر سے شہر" else "City to city"
+    VehicleCategory.COMFORT -> if (isUrdu) "کمفرٹ" else "Comfort"
+    VehicleCategory.PREMIUM_COMFORT -> if (isUrdu) "پریمیم" else "Premium"
+}
+
+/**
+ * Modern, sleek inDrive-style Passenger Booking Home Screen:
+ * - Top 55% full-screen interactive OpenStreetMap (Light & Dark modes)
+ * - Floating black "Pickup point: [Area] >" pill directly above a crisp central map pin
+ * - Floating top-left menu/mode switcher (Passenger / Driver / Admin & اردو / English)
+ * - Floating "My Location" button on the right
+ * - Rounded bottom sheet with horizontal vehicle cards, "Where to & for how much?" search bar,
+ *   and smart Peshawar places list with live distance (km) calculated from current pickup.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InDrivePassengerBookingHome(
+    strings: AppStrings,
+    draft: BookingDraft,
+    onlineDriversCount: Int,
+    hasActiveRide: Boolean,
+    isSearchingDrivers: Boolean,
+    isAccountSuspended: Boolean,
+    isLocatingGps: Boolean,
+    isNetworkConnected: Boolean,
+    currentRole: AppRole,
+    darkTheme: Boolean,
+    onRoleSelected: (AppRole) -> Unit,
+    onToggleLanguage: () -> Unit,
+    onToggleDarkTheme: () -> Unit,
+    onLogout: () -> Unit,
+    onSetCityToCity: (Boolean) -> Unit,
+    onSetPickup: (PeshawarLocation) -> Unit,
+    onSetDropoff: (PeshawarLocation) -> Unit,
+    onSetCityRoute: (CityRoute) -> Unit,
+    onSelectCategory: (VehicleCategory) -> Unit,
+    onOpenPickupPicker: () -> Unit,
+    onOpenFareDrawer: () -> Unit,
+    onSelectSmartPlace: (PeshawarLocation) -> Unit = onSetDropoff,
+    onSelectSmartCityRoute: (CityRoute) -> Unit = onSetCityRoute,
+    onUseGpsClick: () -> Unit,
+    mapPickMode: String? = null, // "FROM" or "TO" when user taps "Select on map"
+    isConfirmingMapPick: Boolean = false,
+    isMapPaused: Boolean = false,
+    onConfirmMapPick: (Double, Double) -> Unit = { _, _ -> },
+    onCancelMapPick: () -> Unit = {},
+    activeRideContent: (@Composable () -> Unit)? = null,
+    ratingBannerContent: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val isLowRamDevice = remember(context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 256
+    }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val haptics = LocalHapticFeedback.current
+    var showModeMenu by remember { mutableStateOf(false) }
+    var recenterSignal by remember { mutableIntStateOf(0) }
+    var isPinLifted by remember { mutableStateOf(false) }
+    var mapPickLat by remember(draft.pickup.lat, draft.dropoff.lat, mapPickMode) {
+        mutableStateOf(if (mapPickMode == "TO") draft.dropoff.lat else draft.pickup.lat)
+    }
+    var mapPickLon by remember(draft.pickup.lon, draft.dropoff.lon, mapPickMode) {
+        mutableStateOf(if (mapPickMode == "TO") draft.dropoff.lon else draft.pickup.lon)
+    }
+    val mapPickArea = remember(mapPickLat, mapPickLon, mapPickMode) {
+        if (mapPickMode == null) draft.pickup else PeshawarData.findNearestLandmark(mapPickLat, mapPickLon)
+    }
+
+    val smartPlaces = remember {
+        val byId = PeshawarData.intracityLocations.associateBy { it.id }
+        SMART_PESHAWAR_PLACE_IDS.mapNotNull { byId[it] }
+    }
+    val popularRoutes = remember {
+        val byId = PeshawarData.cityToCityRoutes.associateBy { it.id }
+        POPULAR_INTERCITY_IDS.mapNotNull { byId[it] }
+    }
+
+    val pickupLabelText = if (draft.isCityToCity) {
+        if (strings.isUrdu) draft.cityRoute.fromUr else draft.cityRoute.fromEn
+    } else {
+        if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val totalHeight = maxHeight
+        val sheetOverlap = 26.dp
+        val mapHeight = when {
+            mapPickMode != null -> totalHeight * 0.72f
+            hasActiveRide -> totalHeight * 0.42f
+            else -> totalHeight * 0.55f
+        }
+
+        // 1. TOP 55% FULL-BLEED INTERACTIVE MAP
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(mapHeight + sheetOverlap)
+                .align(Alignment.TopCenter)
+        ) {
+            PeshawarInteractiveMap(
+                pickup = draft.pickup,
+                dropoff = draft.dropoff,
+                isUrdu = strings.isUrdu,
+                isSearchingDrivers = isSearchingDrivers,
+                selectedCategory = draft.selectedCategory,
+                routeResult = draft.liveRoute,
+                isLoadingRoute = draft.isLoadingRoute,
+                onlineDriversCount = onlineDriversCount,
+                fullBleedMode = true,
+                centerPickupPinMode = (!hasActiveRide && !draft.isCityToCity) || mapPickMode != null,
+                recenterSignal = recenterSignal,
+                isSuspended = isMapPaused,
+                onUserPanCenterChanged = { lat, lon ->
+                    if (mapPickMode != null) {
+                        mapPickLat = lat
+                        mapPickLon = lon
+                    } else if (!draft.isCityToCity && !hasActiveRide) {
+                        val nearest = PeshawarData.findNearestLandmark(lat, lon)
+                        if (nearest.id != draft.pickup.id) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSetPickup(nearest)
+                        }
+                    }
+                    isPinLifted = false
+                },
+                onLocationTap = { loc ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (mapPickMode == "FROM") {
+                        mapPickLat = loc.lat
+                        mapPickLon = loc.lon
+                        onSetPickup(loc)
+                    } else if (mapPickMode == "TO") {
+                        mapPickLat = loc.lat
+                        mapPickLon = loc.lon
+                        onSetDropoff(loc)
+                    } else {
+                        onSelectSmartPlace(loc)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Subtle offline reconnecting banner under status bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Top Floating Controls Row: Menu/Mode switcher (left) & quick اردو/EN + Theme pill (right)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isDark) Color(0xFF141C18).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .border(
+                                width = 1.dp,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f),
+                                shape = CircleShape
+                            )
+                            .clip(CircleShape)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showModeMenu = true
+                            }
+                            .testTag("home_menu_mode_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = if (strings.isUrdu) "مینو اور موڈ سوئچر" else "Menu and mode switcher",
+                                tint = if (isDark) SafarLime else Color(0xFF111827),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Subtle dark/light quick toggle pill
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isDark) Color(0xFF141C18).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f),
+                                    shape = CircleShape
+                                )
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleDarkTheme()
+                                }
+                                .testTag("theme_toggle_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = if (darkTheme) "Light mode" else "Dark mode",
+                                    tint = if (isDark) SafarLime else Color(0xFF111827),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        // Compact اردو / EN pill
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isDark) Color(0xFF141C18).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f),
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleLanguage()
+                                }
+                                .testTag("language_toggle_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = stringResource(R.string.cd_language_toggle),
+                                    tint = if (isDark) SafarLime else SafarEmerald,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (strings.isUrdu) "EN" else "اردو",
+                                    color = if (isDark) Color.White else Color(0xFF111827),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = !isNetworkConnected) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF92400E).copy(alpha = 0.96f),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WifiOff,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (strings.isUrdu) "انٹرنیٹ کمزور • دوبارہ رابطہ ہو رہا ہے..." else "Weak 3G/4G • Reconnecting...",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().height(2.dp),
+                                color = SafarLime,
+                                trackColor = Color(0xFF78350F)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Center Map Pin + Floating Black "Pickup point / Drop-off point" Pill Badge
+            if (!hasActiveRide) {
+                val isPickingDropoff = mapPickMode == "TO"
+                val pinAccent = if (isPickingDropoff) SafarRed else (if (isDark) SafarLime else SafarEmerald)
+                val badgeText = when (mapPickMode) {
+                    "TO" -> if (strings.isUrdu) "منزل: ${mapPickArea.nameUr}" else "Drop-off: ${mapPickArea.nameEn}"
+                    "FROM" -> if (strings.isUrdu) "پک اپ: ${mapPickArea.nameUr}" else "Pickup: ${mapPickArea.nameEn}"
+                    else -> if (strings.isUrdu) "پک اپ پوائنٹ: $pickupLabelText" else "Pickup point: $pickupLabelText"
+                }
+                val pinBounce by animateDpAsState(
+                    targetValue = if (isPinLifted) (-8).dp else 0.dp,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "pin_bounce"
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = (-24).dp + pinBounce),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Floating black pill badge right above the central pin
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF111827),
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .border(
+                                width = 1.dp,
+                                color = if (isPickingDropoff) SafarRed.copy(alpha = 0.8f) else (if (isDark) SafarLime.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.2f)),
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clip(RoundedCornerShape(50))
+                            .clickable(enabled = mapPickMode == null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenPickupPicker()
+                            }
+                            .testTag("pickup_selector")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isPickingDropoff -> SafarRed
+                                            DeviceLocationHelper.isGpsLocation(draft.pickup) -> SafarSky
+                                            else -> SafarLime
+                                        }
+                                    )
+                            )
+                            Text(
+                                text = badgeText,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (mapPickMode == null) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = SafarLime,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    // Central pin head + crisp stem + ground halo dot
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .shadow(6.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(pinAccent)
+                                .border(3.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isPickingDropoff) Color.White else (if (isDark) SafarLimeInk else SafarLime))
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(16.dp)
+                                .background(pinAccent)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(pinAccent.copy(alpha = 0.28f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(pinAccent)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Floating "My Location" Button on the Right above the sheet edge
+            Surface(
+                shape = CircleShape,
+                color = if (isDark) Color(0xFF141C18).copy(alpha = 0.96f) else Color.White,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = sheetOverlap + 14.dp)
+                    .size(48.dp)
+                    .border(
+                        width = 1.dp,
+                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f),
+                        shape = CircleShape
+                    )
+                    .clip(CircleShape)
+                    .clickable(enabled = !isLocatingGps) {
+                        recenterSignal += 1
+                        onUseGpsClick()
+                    }
+                    .testTag("use_gps_pickup_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isLocatingGps) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = if (isDark) SafarLime else SafarEmerald,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MyLocation,
+                            contentDescription = stringResource(R.string.cd_use_gps_location),
+                            tint = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) SafarSky else (if (isDark) SafarLime else Color(0xFF111827)),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            // Small online driver availability chip on bottom-left above sheet (when drivers online)
+            if (!hasActiveRide && onlineDriversCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = SafarEmerald.copy(alpha = 0.94f),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 14.dp, bottom = sheetOverlap + 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(SafarLime)
+                        )
+                        Text(
+                            text = if (strings.isUrdu) "$onlineDriversCount آن لائن ڈرائیورز" else "$onlineDriversCount nearby",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. SLEEK BOTTOM BOOKING SHEET (ROUNDED TOP CORNERS)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalHeight - mapHeight)
+                .align(Alignment.BottomCenter),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            shadowElevation = 14.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Crisp drag handle pill
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Suspended warning banner (fake booking protection)
+                    if (isAccountSuspended) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = SafarRed.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, SafarRed, RoundedCornerShape(14.dp))
+                                    .testTag("passenger_suspended_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Block, contentDescription = null, tint = SafarRed)
+                                    Text(
+                                        text = if (strings.isUrdu) {
+                                            "آپ کا اکاؤنٹ ایڈمن کی طرف سے معطل کر دیا گیا ہے۔ نئی بکنگ نہیں ہو سکتی۔"
+                                        } else {
+                                            "Your account is suspended by Admin. New ride bookings are disabled."
+                                        },
+                                        color = SafarRed,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Map Pick Confirmation Card (when user tapped "Select on map")
+                    if (mapPickMode != null) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = if (mapPickMode == "TO") {
+                                        if (strings.isUrdu) "نقشے کو حرکت دے کر منزل منتخب کریں" else "Pan the map to set your drop-off spot"
+                                    } else {
+                                        if (strings.isUrdu) "نقشے کو حرکت دے کر پک اپ پوائنٹ منتخب کریں" else "Pan the map to set your pickup spot"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = if (strings.isUrdu) {
+                                        "${mapPickArea.nameUr} • ${mapPickArea.landmarkUr}"
+                                    } else {
+                                        "${mapPickArea.nameEn} • ${mapPickArea.landmarkEn}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedButton(
+                                        onClick = onCancelMapPick,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(0.42f).height(50.dp).testTag("map_pick_cancel")
+                                    ) {
+                                        Text(
+                                            text = if (strings.isUrdu) "واپس" else "Cancel",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    androidx.compose.material3.Button(
+                                        onClick = { onConfirmMapPick(mapPickLat, mapPickLon) },
+                                        enabled = !isConfirmingMapPick,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                            containerColor = SafarLime,
+                                            contentColor = SafarLimeInk
+                                        ),
+                                        modifier = Modifier.weight(1f).height(50.dp).testTag("map_pick_confirm")
+                                    ) {
+                                        if (isConfirmingMapPick) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                color = SafarLimeInk,
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            Text(
+                                                text = if (strings.isUrdu) "یہ جگہ کنفرم کریں" else "Confirm Location",
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (hasActiveRide && activeRideContent != null) {
+                        item {
+                            activeRideContent()
+                        }
+                    } else {
+                        if (ratingBannerContent != null) {
+                            item { ratingBannerContent() }
+                        }
+
+                        // A. Horizontal Vehicle Selector Cards (Mini, Moto, Auto, Ride A/C, City to city, Comfort, Premium)
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                INDRIVE_CARD_ORDER.forEach { category ->
+                                    val isSelected = if (category == VehicleCategory.CITY_TO_CITY) {
+                                        draft.isCityToCity
+                                    } else {
+                                        !draft.isCityToCity && draft.selectedCategory == category
+                                    }
+                                    val estFare = if (category == VehicleCategory.CITY_TO_CITY) {
+                                        category.estimateFare(draft.cityRoute.distanceKm)
+                                    } else {
+                                        category.estimateFare(draft.distanceKm)
+                                    }
+                                    SleekVehicleCard(
+                                        category = category,
+                                        label = shortVehicleLabel(category, strings.isUrdu),
+                                        estimatedFare = estFare,
+                                        isSelected = isSelected,
+                                        isDark = isDark,
+                                        useLightweightIcon = isLowRamDevice,
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (category == VehicleCategory.CITY_TO_CITY) {
+                                                onSetCityToCity(true)
+                                                onSelectCategory(VehicleCategory.CITY_TO_CITY)
+                                            } else {
+                                                if (draft.isCityToCity) onSetCityToCity(false)
+                                                onSelectCategory(category)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // B. Large Rounded "Where to & for how much?" Search Bar
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = if (isDark) Color(0xFF1E2924) else Color(0xFFF1F5F3),
+                                shadowElevation = 1.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isDark) SafarLime.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.06f),
+                                        shape = RoundedCornerShape(28.dp)
+                                    )
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenFareDrawer()
+                                    }
+                                    .testTag("dropoff_selector")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDark) SafarLime.copy(alpha = 0.16f) else SafarEmerald.copy(alpha = 0.10f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            tint = if (isDark) SafarLime else SafarEmerald,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (strings.isUrdu) {
+                                            "کہاں جانا ہے اور کتنا کرایہ؟"
+                                        } else {
+                                            "Where to & for how much?"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = SafarLime
+                                    ) {
+                                        Text(
+                                            text = "${strings.pkrPrefix} ${draft.finalOfferPkr}",
+                                            color = SafarLimeInk,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // C. Smart Peshawar Places List (with live distance km) OR Popular City-to-City Routes
+                        if (!draft.isCityToCity) {
+                            itemsIndexed(
+                                items = smartPlaces,
+                                key = { _, loc -> "smart_place_${loc.id}" }
+                            ) { index, loc ->
+                                val liveKm = remember(draft.pickup.lat, draft.pickup.lon, loc.id) {
+                                    if (loc.id == draft.pickup.id) 0.0
+                                    else PeshawarData.roadDistanceKm(
+                                        draft.pickup.lat,
+                                        draft.pickup.lon,
+                                        loc.lat,
+                                        loc.lon
+                                    )
+                                }
+                                val isCurrentDropoff = loc.id == draft.dropoff.id
+                                SmartPlaceRow(
+                                    title = if (strings.isUrdu) loc.nameUr else loc.nameEn,
+                                    subtitle = if (strings.isUrdu) loc.landmarkUr else loc.landmarkEn,
+                                    distanceText = if (liveKm <= 0.05) {
+                                        if (strings.isUrdu) "پک اپ" else "Pickup"
+                                    } else {
+                                        if (strings.isUrdu) "$liveKm کلومیٹر" else "$liveKm km"
+                                    },
+                                    useClockIcon = index < 3,
+                                    highlighted = isCurrentDropoff,
+                                    isDark = isDark,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectSmartPlace(loc)
+                                    },
+                                    modifier = Modifier.testTag("smart_place_${loc.id}")
+                                )
+                                if (index < smartPlaces.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.padding(start = 52.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            itemsIndexed(
+                                items = popularRoutes,
+                                key = { _, r -> "smart_city_${r.id}" }
+                            ) { index, route ->
+                                val isSelected = route.id == draft.cityRoute.id
+                                val est = VehicleCategory.CITY_TO_CITY.estimateFare(route.distanceKm)
+                                SmartPlaceRow(
+                                    title = if (strings.isUrdu) "${route.fromUr} ← ${route.toUr}" else "${route.fromEn} → ${route.toEn}",
+                                    subtitle = if (strings.isUrdu) "${route.durationLabelUr} • ${strings.pkrPrefix} $est" else "${route.durationLabelEn} • ${strings.pkrPrefix} $est",
+                                    distanceText = if (strings.isUrdu) "${route.distanceKm.toInt()} کلومیٹر" else "${route.distanceKm.toInt()} km",
+                                    useClockIcon = index < 2,
+                                    highlighted = isSelected,
+                                    isDark = isDark,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectSmartCityRoute(route)
+                                    },
+                                    modifier = Modifier.testTag("smart_city_${route.id}")
+                                )
+                                if (index < popularRoutes.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.padding(start = 52.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Top-Left Menu / Mode Switcher Modal Sheet (Passenger / Driver / Admin & اردو / English & Theme & Logout)
+    if (showModeMenu) {
+        ModalBottomSheet(onDismissRequest = { showModeMenu = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SafarLime,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DirectionsCar,
+                                    contentDescription = null,
+                                    tint = SafarLimeInk,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = strings.appName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = strings.optimizedBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Role Switcher
+                Text(
+                    text = if (strings.isUrdu) "موڈ منتخب کریں" else "Switch Mode",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(
+                        Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person),
+                        Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar),
+                        Triple(AppRole.ADMIN, strings.roleAdmin, Icons.Rounded.AdminPanelSettings)
+                    ).forEach { (role, label, icon) ->
+                        val selected = role == currentRole
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) SafarLime else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onRoleSelected(role)
+                                    showModeMenu = false
+                                }
+                                .testTag("role_switch_${role.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (selected) SafarLimeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = label,
+                                    color = if (selected) SafarLimeInk else MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Language & Theme Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onToggleLanguage() },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (strings.isUrdu) "English" else "اردو",
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onToggleDarkTheme() },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (darkTheme) {
+                                if (strings.isUrdu) "لائٹ موڈ" else "Light"
+                            } else {
+                                if (strings.isUrdu) "ڈارک موڈ" else "Dark"
+                            },
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                // Logout
+                OutlinedButton(
+                    onClick = {
+                        showModeMenu = false
+                        onLogout()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("logout_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = strings.logoutCd,
+                        tint = SafarRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (strings.isUrdu) "لاگ آؤٹ" else "Sign Out",
+                        color = SafarRed,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleekVehicleCard(
+    category: VehicleCategory,
+    label: String,
+    estimatedFare: Int,
+    isSelected: Boolean,
+    isDark: Boolean,
+    useLightweightIcon: Boolean = false,
+    onClick: () -> Unit
+) {
+    val activeBorder = if (isDark) SafarLime else SafarEmeraldVibrant
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) activeBorder else MaterialTheme.colorScheme.outlineVariant,
+        animationSpec = tween(160),
+        label = "veh_border"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            if (isDark) SafarLime.copy(alpha = 0.16f) else SafarLime.copy(alpha = 0.24f)
+        } else {
+            if (isDark) Color(0xFF1A2420) else Color(0xFFF6F9F7)
+        },
+        animationSpec = tween(160),
+        label = "veh_bg"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = bgColor,
+        modifier = Modifier
+            .width(106.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .border(
+                width = if (isSelected) 2.2.dp else 1.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(18.dp)
+            )
+            .clickable(onClick = onClick)
+            .testTag("vehicle_${category.id.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (useLightweightIcon) {
+                VehicleCategoryIconBadge(
+                    category = category,
+                    size = 48.dp,
+                    containerColor = if (isSelected) {
+                        if (isDark) SafarLime.copy(alpha = 0.24f) else SafarEmerald.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    tint = if (isSelected) {
+                        if (isDark) SafarLime else SafarEmeraldVibrant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            } else {
+                VehicleIllustration(
+                    category = category,
+                    width = 84.dp,
+                    height = 50.dp,
+                    cornerRadius = 11.dp
+                )
+            }
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Rs $estimatedFare",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isSelected) (if (isDark) SafarLime else SafarEmeraldVibrant) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmartPlaceRow(
+    title: String,
+    subtitle: String,
+    distanceText: String,
+    useClockIcon: Boolean,
+    highlighted: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (highlighted) {
+                    if (isDark) SafarLime.copy(alpha = 0.08f) else SafarEmerald.copy(alpha = 0.06f)
+                } else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (highlighted) {
+                if (isDark) SafarLime.copy(alpha = 0.2f) else SafarEmerald.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (useClockIcon) Icons.Rounded.Schedule else Icons.Rounded.Place,
+                    contentDescription = null,
+                    tint = if (highlighted) (if (isDark) SafarLime else SafarEmeraldVibrant) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = distanceText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (highlighted) (if (isDark) SafarLime else SafarEmeraldVibrant) else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}

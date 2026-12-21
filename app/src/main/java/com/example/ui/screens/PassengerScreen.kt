@@ -121,7 +121,9 @@ import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.maps.DeviceLocationHelper
 import com.example.data.maps.GpsLocationResult
+import com.example.data.maps.NominatimGeocodingClient
 import com.example.localization.AppStrings
+import com.example.model.AppRole
 import com.example.model.BidStatus
 import com.example.model.CityRoute
 import com.example.model.PaymentMethod
@@ -133,6 +135,8 @@ import com.example.ui.BookingDraft
 import com.example.ui.components.DriverAvatar
 import com.example.ui.components.DriverProfileBottomSheet
 import com.example.ui.components.DriverProfileInfo
+import com.example.ui.components.EnterRouteFullScreenModal
+import com.example.ui.components.InDrivePassengerBookingHome
 import com.example.ui.components.PeshawarInteractiveMap
 import com.example.ui.components.RatingChip
 import com.example.ui.components.RideChatBottomSheet
@@ -181,13 +185,24 @@ fun PassengerScreen(
     onBookAgain: (RideRequestEntity) -> Unit,
     onSendMessage: (Long, String) -> Unit,
     isAccountSuspended: Boolean = false,
+    currentRole: AppRole = AppRole.PASSENGER,
+    darkTheme: Boolean = false,
+    isNetworkConnected: Boolean = true,
+    onRoleSelected: (AppRole) -> Unit = {},
+    onToggleLanguage: () -> Unit = {},
+    onToggleDarkTheme: () -> Unit = {},
+    onLogout: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var selectingField by remember { mutableStateOf<String?>(null) } // "pickup", "dropoff", "city"
-    var mapTapSetsDropoff by remember { mutableStateOf(false) }
+    var showRouteModal by remember { mutableStateOf(false) }
+    var routeModalFocusField by remember { mutableStateOf("TO") }
+    var routeModalDestinationChosen by remember { mutableStateOf(false) }
+    var mapPickMode by remember { mutableStateOf<String?>(null) } // "FROM" or "TO"
+    var isConfirmingMapPick by remember { mutableStateOf(false) }
     var showChatSheet by remember { mutableStateOf(false) }
     var showSafetySheet by remember { mutableStateOf(false) }
     var cancelTargetRideId by remember { mutableStateOf<Long?>(null) }
@@ -322,106 +337,77 @@ fun PassengerScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // City vs City-to-City toggle pills
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                ModePill(
-                    label = strings.intracityTab,
-                    selected = !draft.isCityToCity,
-                    icon = Icons.Rounded.DirectionsCar,
-                    onClick = { onSetCityToCity(false) },
-                    modifier = Modifier.weight(1f).testTag("mode_intracity")
-                )
-                ModePill(
-                    label = strings.cityToCityTab,
-                    selected = draft.isCityToCity,
-                    icon = Icons.Rounded.LocationCity,
-                    onClick = { onSetCityToCity(true) },
-                    modifier = Modifier.weight(1f).testTag("mode_city_to_city")
-                )
-            }
-        }
-
-        // Visual map OR City-to-City Highway Banner
-        item {
-            if (!draft.isCityToCity) {
-                PeshawarInteractiveMap(
-                    pickup = draft.pickup,
-                    dropoff = draft.dropoff,
-                    isUrdu = strings.isUrdu,
-                    isSearchingDrivers = activeRide?.status == RideStatus.OPEN.name,
-                    selectedCategory = draft.selectedCategory,
-                    routeResult = draft.liveRoute,
-                    isLoadingRoute = draft.isLoadingRoute,
-                    onlineDriversCount = realOnlineDriversInCat,
-                    onLocationTap = { loc ->
-                        if (mapTapSetsDropoff) onSetDropoff(loc) else onSetPickup(loc)
-                        mapTapSetsDropoff = !mapTapSetsDropoff
+    InDrivePassengerBookingHome(
+        strings = strings,
+        draft = draft,
+        onlineDriversCount = realOnlineDriversInCat,
+        hasActiveRide = activeRide != null,
+        isSearchingDrivers = activeRide?.status == RideStatus.OPEN.name,
+        isAccountSuspended = isAccountSuspended,
+        isLocatingGps = isLocatingGps,
+        isNetworkConnected = isNetworkConnected,
+        currentRole = currentRole,
+        darkTheme = darkTheme,
+        onRoleSelected = onRoleSelected,
+        onToggleLanguage = onToggleLanguage,
+        onToggleDarkTheme = onToggleDarkTheme,
+        onLogout = onLogout,
+        onSetCityToCity = onSetCityToCity,
+        onSetPickup = onSetPickup,
+        onSetDropoff = onSetDropoff,
+        onSetCityRoute = onSetCityRoute,
+        onSelectCategory = onSelectCategory,
+        onOpenPickupPicker = {
+            routeModalFocusField = "FROM"
+            routeModalDestinationChosen = false
+            showRouteModal = true
+        },
+        onOpenFareDrawer = {
+            routeModalFocusField = "TO"
+            routeModalDestinationChosen = false
+            showRouteModal = true
+        },
+        onSelectSmartPlace = { loc ->
+            onSetDropoff(loc)
+            routeModalFocusField = "TO"
+            routeModalDestinationChosen = true
+            showRouteModal = true
+        },
+        onSelectSmartCityRoute = { route ->
+            onSetCityRoute(route)
+            routeModalFocusField = "TO"
+            routeModalDestinationChosen = true
+            showRouteModal = true
+        },
+        onUseGpsClick = { onUseGpsClicked() },
+        mapPickMode = mapPickMode,
+        isConfirmingMapPick = isConfirmingMapPick,
+        isMapPaused = showRouteModal && activeRide == null,
+        onConfirmMapPick = { lat, lon ->
+            if (!isConfirmingMapPick) {
+                isConfirmingMapPick = true
+                val target = mapPickMode ?: "TO"
+                coroutineScope.launch {
+                    val pickedLoc = NominatimGeocodingClient.reverseGeocodeOrFallback(lat, lon)
+                    if (target == "FROM") {
+                        onSetPickup(pickedLoc)
+                    } else {
+                        onSetDropoff(pickedLoc)
                     }
-                )
-            } else {
-                CityToCityBanner(route = draft.cityRoute, isUrdu = strings.isUrdu)
-            }
-        }
-
-        // Account suspended warning banner (fake booking protection)
-        if (isAccountSuspended) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = SafarRed.copy(alpha = 0.14f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, SafarRed, RoundedCornerShape(16.dp))
-                        .testTag("passenger_suspended_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Block, contentDescription = null, tint = SafarRed)
-                        Text(
-                            text = if (strings.isUrdu) {
-                                "آپ کا اکاؤنٹ ایڈمن کی طرف سے معطل کر دیا گیا ہے۔ نئی بکنگ نہیں ہو سکتی۔"
-                            } else {
-                                "Your account is suspended by Admin. New ride bookings are disabled."
-                            },
-                            color = SafarRed,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
+                    isConfirmingMapPick = false
+                    mapPickMode = null
+                    routeModalFocusField = target
+                    routeModalDestinationChosen = (target == "TO")
+                    showRouteModal = true
                 }
             }
-        }
-
-        // Active Rating Card after trip completion
-        if (unratedCompletedRide != null && activeRide == null) {
-            item {
-                RateRideCard(
-                    ride = unratedCompletedRide,
-                    strings = strings,
-                    onSubmit = { stars -> onRateRide(unratedCompletedRide.id, stars) }
-                )
-            }
-        }
-
-        // If an active or open ride exists, show live bidding / tracking panel!
-        if (activeRide != null) {
-            item {
+        },
+        onCancelMapPick = {
+            mapPickMode = null
+            showRouteModal = true
+        },
+        activeRideContent = if (activeRide != null) {
+            {
                 if (activeRide.status == RideStatus.OPEN.name) {
                     val onlineForRide = drivers.count {
                         it.isApproved && !it.isBlocked && it.isOnline &&
@@ -475,316 +461,43 @@ fun PassengerScreen(
                     )
                 }
             }
-        } else {
-            // Quick Peshawar Landmarks (intracity) OR Quick Intercity Routes (city-to-city)
-            if (!draft.isCityToCity) {
-                item {
-                    SavedFavoritePlacesRow(
-                        strings = strings,
-                        currentPickupId = draft.pickup.id,
-                        currentDropoffId = draft.dropoff.id,
-                        onPickPickup = onSetPickup,
-                        onPickDropoff = onSetDropoff
-                    )
-                }
-            } else {
-                item {
-                    QuickCityRoutesRow(
-                        strings = strings,
-                        currentRouteId = draft.cityRoute.id,
-                        onSelectRoute = onSetCityRoute
-                    )
-                }
-            }
-
-            // Pickup / Drop-off or City-to-City Selector Card
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    shadowElevation = 2.dp
-                ) {
-                    if (!draft.isCityToCity) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    LocationSelectorRow(
-                                        label = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) {
-                                            if (strings.isUrdu) "پک اپ • لائیو GPS" else "Pickup • Live GPS"
-                                        } else strings.pickupLabel,
-                                        value = if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn,
-                                        dotColor = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) SafarSky else SafarEmeraldVibrant,
-                                        onClick = { selectingField = "pickup" },
-                                        modifier = Modifier.testTag("pickup_selector")
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant
-                                    )
-                                    LocationSelectorRow(
-                                        label = strings.dropoffLabel,
-                                        value = if (strings.isUrdu) draft.dropoff.nameUr else draft.dropoff.nameEn,
-                                        dotColor = SafarRed,
-                                        onClick = { selectingField = "dropoff" },
-                                        modifier = Modifier.testTag("dropoff_selector")
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onSwapLocations,
-                                    modifier = Modifier.testTag("swap_locations_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SwapVert,
-                                        contentDescription = stringResource(R.string.cd_swap_locations),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            // One-tap real GPS pickup button (48.dp touch target)
-                            OutlinedButton(
-                                onClick = { onUseGpsClicked() },
-                                enabled = !isLocatingGps,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("use_gps_pickup_button")
-                            ) {
-                                if (isLocatingGps) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MyLocation,
-                                        contentDescription = stringResource(R.string.cd_use_gps_location),
-                                        tint = SafarSky,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = when {
-                                        isLocatingGps -> if (strings.isUrdu) "GPS لوکیشن تلاش کی جا رہی ہے..." else "Finding your GPS location..."
-                                        DeviceLocationHelper.isGpsLocation(draft.pickup) -> if (strings.isUrdu) "میری GPS لوکیشن دوبارہ اپ ڈیٹ کریں" else "Refresh My GPS Pickup"
-                                        else -> if (strings.isUrdu) "میری موجودہ GPS لوکیشن استعمال کریں" else "Use My Current GPS Location"
-                                    },
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            if (gpsStatusMessage != null) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = gpsStatusMessage!!,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (showOpenLocationSettings) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = SafarEmerald,
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clickable {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
-                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                                .testTag("open_gps_settings_button")
-                                        ) {
-                                            Text(
-                                                text = if (strings.isUrdu) "GPS آن کریں" else "Settings",
-                                                color = SafarLime,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectingField = "city" }
-                                .padding(16.dp)
-                        ) {
-                            Text(
-                                text = strings.chooseRoute,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val r = draft.cityRoute
-                                Text(
-                                    text = if (strings.isUrdu) "${r.fromUr} ← ${r.toUr}" else "${r.fromEn} → ${r.toEn}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = SafarLime
-                                ) {
-                                    Text(
-                                        text = "${r.distanceKm.toInt()} ${strings.kmUnit}",
-                                        color = SafarLimeInk,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (strings.isUrdu) draft.cityRoute.durationLabelUr else draft.cityRoute.durationLabelEn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                IconButton(
-                                    onClick = onSwapLocations,
-                                    modifier = Modifier.testTag("swap_city_route_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SwapVert,
-                                        contentDescription = stringResource(R.string.cd_swap_locations),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Original Vehicle Category Selector (All 7 vehicles!)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = strings.chooseVehicle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${draft.distanceKm} ${strings.kmUnit}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    val displayedCategories = if (draft.isCityToCity) {
-                        listOf(
-                            VehicleCategory.CITY_TO_CITY,
-                            VehicleCategory.COMFORT,
-                            VehicleCategory.PREMIUM_COMFORT
-                        )
-                    } else {
-                        VehicleCategory.entries
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        displayedCategories.forEach { cat ->
-                            val isSelected = draft.selectedCategory == cat
-                            val est = cat.estimateFare(draft.distanceKm)
-                            VehicleCategoryCard(
-                                category = cat,
-                                estimatedFare = est,
-                                isSelected = isSelected,
-                                strings = strings,
-                                onClick = { onSelectCategory(cat) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // inDrive-style Fare Bidding Box
-            item {
-                FareBiddingCard(
-                    draft = draft,
+        } else null,
+        ratingBannerContent = if (unratedCompletedRide != null && activeRide == null) {
+            {
+                RateRideCard(
+                    ride = unratedCompletedRide,
                     strings = strings,
-                    onAdjustFare = onAdjustFare,
-                    onSetFare = onSetFare,
-                    onSetPayment = onSetPayment,
-                    onSetNote = onSetNote,
-                    onApplyPromo = onApplyPromo,
-                    onClearPromo = onClearPromo,
-                    onRequestRide = onRequestRide
+                    onSubmit = { stars -> onRateRide(unratedCompletedRide.id, stars) }
                 )
             }
+        } else null,
+        modifier = modifier
+    )
 
-            // Online Drivers & Cars browse strip (view full driver profile + real car before booking)
-            val onlineDrivers = drivers.filter { it.isOnline && it.isApproved && !it.isBlocked }
-            if (onlineDrivers.isNotEmpty()) {
-                item {
-                    OnlineDriversShowcaseRow(
-                        drivers = onlineDrivers,
-                        strings = strings,
-                        onDriverClick = { d ->
-                            viewingProfile = DriverProfileInfo(
-                                name = d.name,
-                                avatarKey = d.avatarKey,
-                                rating = d.rating,
-                                tripsCount = d.tripsCount,
-                                city = d.city,
-                                vehicleCategory = VehicleCategory.fromId(d.vehicleCategory),
-                                vehicleModel = d.vehicleModel,
-                                vehicleYear = d.vehicleYear,
-                                vehiclePlate = d.vehiclePlate,
-                                whatsappPhone = null, // Unlocked after accepting ride
-                                isAccepted = false
-                            )
-                        }
-                    )
-                }
+    // Sleek Full-Screen "Enter your route" Modal (From/To + Live Nominatim Peshawar/KP + Suggested/Saved + Offer Your Fare)
+    if (showRouteModal && activeRide == null) {
+        EnterRouteFullScreenModal(
+            strings = strings,
+            draft = draft,
+            initialFocusField = routeModalFocusField,
+            initialDestinationChosen = routeModalDestinationChosen,
+            onDismiss = { showRouteModal = false },
+            onSetPickup = onSetPickup,
+            onSetDropoff = onSetDropoff,
+            onSwapLocations = onSwapLocations,
+            onSetCityRoute = onSetCityRoute,
+            onSelectOnMap = { targetField ->
+                showRouteModal = false
+                mapPickMode = targetField
+            },
+            onAdjustFare = onAdjustFare,
+            onSetFare = onSetFare,
+            onSetPayment = onSetPayment,
+            onRequestRide = {
+                showRouteModal = false
+                onRequestRide()
             }
-        }
+        )
     }
 
     // Automatic 5-star rating popup after a completed ride
