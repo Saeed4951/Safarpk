@@ -11,19 +11,34 @@ class SafarLogicTest {
 
     @Test
     fun vehicleCategories_followExactRequestedOrder() {
-        val order = VehicleCategory.entries.map { it }
+        val order = VehicleCategory.primaryCategories
         assertEquals(
             listOf(
                 VehicleCategory.ECONOMY,
-                VehicleCategory.COMFORT,
-                VehicleCategory.CITY_TO_CITY,
-                VehicleCategory.MOTO,
-                VehicleCategory.RICKSHAW,
                 VehicleCategory.AC_RIDE,
-                VehicleCategory.PREMIUM_COMFORT
+                VehicleCategory.CITY_TO_CITY,
+                VehicleCategory.RICKSHAW,
+                VehicleCategory.MOTO
             ),
             order
         )
+        assertEquals(
+            listOf("Mini Car", "Comfort A/C Car", "City to City", "Rickshaw", "Bike"),
+            order.map { it.nameEn }
+        )
+        // Verify pricing hierarchy on a typical 8 km Peshawar trip: Bike < Rickshaw < Mini Car < Comfort A/C Car
+        val bike = VehicleCategory.MOTO.estimateFare(8.0)
+        val rickshaw = VehicleCategory.RICKSHAW.estimateFare(8.0)
+        val mini = VehicleCategory.ECONOMY.estimateFare(8.0)
+        val ac = VehicleCategory.AC_RIDE.estimateFare(8.0)
+        assertTrue("Expected Bike ($bike) < Rickshaw ($rickshaw)", bike < rickshaw)
+        assertTrue("Expected Rickshaw ($rickshaw) < Mini Car ($mini)", rickshaw < mini)
+        assertTrue("Expected Mini Car ($mini) < Comfort A/C Car ($ac)", mini < ac)
+        // Legacy COMFORT/PREMIUM_COMFORT records seamlessly match Comfort A/C Car
+        assertTrue(VehicleCategory.AC_RIDE.matchesCategoryId("COMFORT"))
+        assertTrue(VehicleCategory.AC_RIDE.matchesCategoryId("PREMIUM_COMFORT"))
+        assertEquals(VehicleCategory.ECONOMY, VehicleCategory.fromId("MINI_CAR"))
+        assertEquals(VehicleCategory.MOTO, VehicleCategory.fromId("BIKE"))
     }
 
     @Test

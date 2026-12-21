@@ -7,15 +7,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AirportShuttle
 import androidx.compose.material.icons.rounded.Commute
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.ElectricRickshaw
 import androidx.compose.material.icons.rounded.LocalTaxi
+import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,14 +36,18 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.VehicleCategory
 
+/**
+ * Maps each vehicle category to a bundled, offline-ready, compressed side-profile studio photo
+ * (~16-28 KB each, 512x300) so cards load instantaneously even with no internet on weak 3G/4G.
+ */
 @DrawableRes
 fun vehiclePhotoRes(category: VehicleCategory): Int = when (category) {
-    VehicleCategory.MOTO -> R.drawable.img_bike_moto_1797688179183
-    VehicleCategory.RICKSHAW -> R.drawable.img_rickshaw_1797688177556
-    VehicleCategory.ECONOMY -> R.drawable.img_car_economy_1797688160640
-    VehicleCategory.AC_RIDE -> R.drawable.img_car_ac_ride_1797688161587
+    VehicleCategory.MOTO -> R.drawable.img_veh_moto_side_1797844967974
+    VehicleCategory.RICKSHAW -> R.drawable.img_veh_auto_side_1797844968106
+    VehicleCategory.ECONOMY -> R.drawable.img_veh_mini_side_1797844966535
+    VehicleCategory.AC_RIDE -> R.drawable.img_veh_ac_sedan_side_1797844969864
     VehicleCategory.COMFORT -> R.drawable.img_car_comfort_1797688161996
-    VehicleCategory.CITY_TO_CITY -> R.drawable.img_car_city_to_city_1797688162764
+    VehicleCategory.CITY_TO_CITY -> R.drawable.img_veh_city_suv_side_1797844969045
     VehicleCategory.PREMIUM_COMFORT -> R.drawable.img_car_premium_1797688177609
 }
 
@@ -54,8 +61,14 @@ fun vehicleVectorIcon(category: VehicleCategory): ImageVector = when (category) 
     VehicleCategory.PREMIUM_COMFORT -> Icons.Rounded.AirportShuttle
 }
 
+fun vehicleCategoryBadgeIcon(category: VehicleCategory): ImageVector? = when (category) {
+    VehicleCategory.AC_RIDE -> Icons.Rounded.AcUnit
+    VehicleCategory.CITY_TO_CITY -> Icons.Rounded.Luggage
+    else -> null
+}
+
 /**
- * Lightweight zero-bitmap vector badge for scrolling lists on 2GB/3GB RAM Android phones.
+ * Lightweight zero-bitmap vector badge used as an offline/error fallback or compact row marker.
  */
 @Composable
 fun VehicleCategoryIconBadge(
@@ -82,33 +95,49 @@ fun VehicleCategoryIconBadge(
 }
 
 /**
- * Displays the authentic studio photograph for each Pakistani ride-hailing vehicle category
- * (White Suzuki Alto Economy, White Toyota Corolla AC Ride, Silver Honda City Comfort,
- * Deep Emerald-Silver City-to-City Sedan, Black Fortuner VIP Premium, Red Honda CG 125 Bike,
- * and Green/Yellow Sazgar CNG Auto Rickshaw).
+ * Displays the realistic studio side-profile photograph for each Pakistani ride-hailing category
+ * (Pearl-white Suzuki Alto Mini, Red Honda CG 125 Moto, Green-Yellow Pakistani Auto Rickshaw,
+ * Pearl-white Toyota Corolla Ride A/C, Silver Honda City Comfort, Metallic Emerald-Silver City-to-City
+ * Highway SUV, and Black Toyota Fortuner Premium).
+ *
+ * Uses ContentScale.Fit on a pure white studio stage so every vehicle silhouette displays crisply
+ * without cropping wheels, mirrors, or canopies.
  */
 @Composable
 fun VehicleIllustration(
     category: VehicleCategory,
     modifier: Modifier = Modifier,
-    width: Dp = 96.dp,
-    height: Dp = 64.dp,
-    cornerRadius: Dp = 10.dp
+    width: Dp = 98.dp,
+    height: Dp = 58.dp,
+    cornerRadius: Dp = 12.dp,
+    showBorder: Boolean = false,
+    contentScale: ContentScale = ContentScale.Fit,
+    stageColor: Color = Color.White,
+    innerPadding: Dp = 2.dp
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val baseModifier = modifier
+        .width(width)
+        .height(height)
+        .clip(shape)
+        .background(stageColor)
+    val styledModifier = if (showBorder) {
+        baseModifier.border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), shape)
+    } else {
+        baseModifier
+    }
     Box(
-        modifier = modifier
-            .width(width)
-            .height(height)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+        modifier = styledModifier,
+        contentAlignment = Alignment.Center
     ) {
+        // Offline-safe local bundled resource (zero network dependency on weak 3G/4G)
         Image(
             painter = painterResource(id = vehiclePhotoRes(category)),
-            contentDescription = stringResource(R.string.cd_vehicle_icon),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            contentDescription = "${category.nameEn} ${stringResource(R.string.cd_vehicle_icon)}",
+            contentScale = contentScale,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         )
     }
 }

@@ -140,7 +140,7 @@ fun DriverOnboardingCard(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                VehicleCategory.entries.forEach { cat ->
+                VehicleCategory.primaryCategories.forEach { cat ->
                     FilterChip(
                         selected = category == cat,
                         onClick = { category = cat },

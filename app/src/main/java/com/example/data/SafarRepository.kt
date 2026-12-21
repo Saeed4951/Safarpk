@@ -363,7 +363,8 @@ class SafarRepository(private val dao: SafarDao) {
     suspend fun simulateIncomingBidsForRide(ride: RideRequestEntity, drivers: List<DriverEntity>) {
         val eligible = drivers.filter { it.isApproved && !it.isBlocked }
         if (eligible.isEmpty()) return
-        val matching = eligible.sortedByDescending { it.vehicleCategory == ride.vehicleCategory }.take(3)
+        val rideCat = VehicleCategory.fromId(ride.vehicleCategory)
+        val matching = eligible.sortedByDescending { rideCat.matchesCategoryId(it.vehicleCategory) }.take(3)
         val step = if (ride.isCityToCity) 150 else 20
         val deltas = listOf(0, step, step * 2)
         matching.forEachIndexed { idx, driver ->

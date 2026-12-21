@@ -175,7 +175,8 @@ fun DriverScreen(
     // Sound alert when a NEW matching OPEN ride arrives while driver is online and eligible
     val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
     val matchingOpenRideIds = remember(openRides, activeDriver.vehicleCategory) {
-        openRides.filter { it.vehicleCategory == activeDriver.vehicleCategory }.map { it.id }
+        val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
+        openRides.filter { driverCat.matchesCategoryId(it.vehicleCategory) }.map { it.id }
     }
     LaunchedEffect(matchingOpenRideIds, canReceiveRides, activeDriver.isOnline) {
         if (seenRideIds.isEmpty() && matchingOpenRideIds.isNotEmpty()) {
@@ -217,7 +218,10 @@ fun DriverScreen(
         }
         val displayedOpenRides = remember(openRides, requestFilter, activeDriver.vehicleCategory) {
             when (requestFilter) {
-                "MY_VEHICLE" -> openRides.filter { it.vehicleCategory == activeDriver.vehicleCategory }
+                "MY_VEHICLE" -> {
+                    val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
+                    openRides.filter { driverCat.matchesCategoryId(it.vehicleCategory) }
+                }
                 "INTERCITY" -> openRides.filter { it.isCityToCity }
                 else -> openRides
             }

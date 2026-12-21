@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.app.ActivityManager
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -35,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DarkMode
@@ -42,6 +41,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Person
@@ -73,7 +73,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -97,15 +97,7 @@ import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import com.example.ui.theme.SafarSky
 
-private val INDRIVE_CARD_ORDER = listOf(
-    VehicleCategory.ECONOMY,        // Mini
-    VehicleCategory.MOTO,           // Moto
-    VehicleCategory.RICKSHAW,       // Auto
-    VehicleCategory.AC_RIDE,        // Ride A/C
-    VehicleCategory.CITY_TO_CITY,   // City to city
-    VehicleCategory.COMFORT,        // Comfort
-    VehicleCategory.PREMIUM_COMFORT // Premium
-)
+private val INDRIVE_CARD_ORDER = VehicleCategory.primaryCategories
 
 private val SMART_PESHAWAR_PLACE_IDS = listOf(
     "hayatabad_1",
@@ -137,15 +129,8 @@ private val POPULAR_INTERCITY_IDS = listOf(
     "pew_lhr"
 )
 
-private fun shortVehicleLabel(category: VehicleCategory, isUrdu: Boolean): String = when (category) {
-    VehicleCategory.ECONOMY -> if (isUrdu) "منی" else "Mini"
-    VehicleCategory.MOTO -> if (isUrdu) "موٹو" else "Moto"
-    VehicleCategory.RICKSHAW -> if (isUrdu) "آٹو" else "Auto"
-    VehicleCategory.AC_RIDE -> if (isUrdu) "اے سی رائیڈ" else "Ride A/C"
-    VehicleCategory.CITY_TO_CITY -> if (isUrdu) "شہر سے شہر" else "City to city"
-    VehicleCategory.COMFORT -> if (isUrdu) "کمفرٹ" else "Comfort"
-    VehicleCategory.PREMIUM_COMFORT -> if (isUrdu) "پریمیم" else "Premium"
-}
+private fun shortVehicleLabel(category: VehicleCategory, isUrdu: Boolean): String =
+    if (isUrdu) category.nameUr else category.nameEn
 
 /**
  * Modern, sleek inDrive-style Passenger Booking Home Screen:
@@ -192,11 +177,6 @@ fun InDrivePassengerBookingHome(
     ratingBannerContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val isLowRamDevice = remember(context) {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 256
-    }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
     val haptics = LocalHapticFeedback.current
     var showModeMenu by remember { mutableStateOf(false) }
@@ -786,7 +766,7 @@ fun InDrivePassengerBookingHome(
                                         estimatedFare = estFare,
                                         isSelected = isSelected,
                                         isDark = isDark,
-                                        useLightweightIcon = isLowRamDevice,
+                                        isUrdu = strings.isUrdu,
                                         onClick = {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (category == VehicleCategory.CITY_TO_CITY) {
@@ -1127,30 +1107,38 @@ private fun SleekVehicleCard(
     estimatedFare: Int,
     isSelected: Boolean,
     isDark: Boolean,
-    useLightweightIcon: Boolean = false,
+    isUrdu: Boolean,
     onClick: () -> Unit
 ) {
-    val activeBorder = if (isDark) SafarLime else SafarEmeraldVibrant
+    val vibrantGreen = if (isDark) SafarLime else Color(0xFF16A34A)
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) activeBorder else MaterialTheme.colorScheme.outlineVariant,
+        targetValue = if (isSelected) vibrantGreen else {
+            if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFE2E8F0)
+        },
         animationSpec = tween(160),
         label = "veh_border"
     )
     val bgColor by animateColorAsState(
         targetValue = if (isSelected) {
-            if (isDark) SafarLime.copy(alpha = 0.16f) else SafarLime.copy(alpha = 0.24f)
+            if (isDark) Color(0xFF162C22) else Color(0xFFF0FDF4)
         } else {
-            if (isDark) Color(0xFF1A2420) else Color(0xFFF6F9F7)
+            if (isDark) Color(0xFF1A2420) else Color.White
         },
         animationSpec = tween(160),
         label = "veh_bg"
+    )
+    val cardElevation by animateDpAsState(
+        targetValue = if (isSelected) 6.dp else 2.5.dp,
+        animationSpec = tween(160),
+        label = "veh_elev"
     )
 
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = bgColor,
+        shadowElevation = cardElevation,
         modifier = Modifier
-            .width(106.dp)
+            .width(128.dp)
             .clip(RoundedCornerShape(18.dp))
             .border(
                 width = if (isSelected) 2.2.dp else 1.dp,
@@ -1160,49 +1148,116 @@ private fun SleekVehicleCard(
             .clickable(onClick = onClick)
             .testTag("vehicle_${category.id.lowercase()}")
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            if (useLightweightIcon) {
-                VehicleCategoryIconBadge(
-                    category = category,
-                    size = 48.dp,
-                    containerColor = if (isSelected) {
-                        if (isDark) SafarLime.copy(alpha = 0.24f) else SafarEmerald.copy(alpha = 0.16f)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 7.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // Clean white stage so glossy side-profile photos blend seamlessly in Light & Dark modes
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    VehicleIllustration(
+                        category = category,
+                        width = 104.dp,
+                        height = 58.dp,
+                        cornerRadius = 11.dp,
+                        showBorder = false,
+                        contentScale = ContentScale.Fit,
+                        stageColor = Color.White,
+                        innerPadding = 1.dp
+                    )
+                }
+
+                Text(
+                    text = label,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isSelected) {
+                        if (isDark) SafarLime.copy(alpha = 0.22f) else Color(0xFFDCFCE7)
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    tint = if (isSelected) {
-                        if (isDark) SafarLime else SafarEmeraldVibrant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                        if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFF1F5F9)
                     }
-                )
-            } else {
-                VehicleIllustration(
-                    category = category,
-                    width = 84.dp,
-                    height = 50.dp,
-                    cornerRadius = 11.dp
-                )
+                ) {
+                    Text(
+                        text = "Rs $estimatedFare",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isSelected) {
+                            if (isDark) SafarLime else Color(0xFF15803D)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "Rs $estimatedFare",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (isSelected) (if (isDark) SafarLime else SafarEmeraldVibrant) else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
+
+            // Sleek corner badges for Ride A/C (blue snowflake A/C tag) and City to city (travel luggage badge)
+            when (category) {
+                VehicleCategory.AC_RIDE -> {
+                    Surface(
+                        shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 16.dp),
+                        color = Color(0xFF0284C7),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AcUnit,
+                                contentDescription = if (isUrdu) "اے سی" else "A/C",
+                                tint = Color.White,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = "A/C",
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+                VehicleCategory.CITY_TO_CITY -> {
+                    Surface(
+                        shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 16.dp),
+                        color = SafarEmerald,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Luggage,
+                                contentDescription = if (isUrdu) "سامان کے ساتھ سفر" else "Intercity luggage",
+                                tint = SafarLime,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+                else -> Unit
+            }
         }
     }
 }

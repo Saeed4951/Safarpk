@@ -41,66 +41,67 @@ enum class VehicleCategory(
 ) {
     ECONOMY(
         id = "ECONOMY",
-        nameEn = "Economy Car",
-        nameUr = "اکانومی کار",
-        tagEn = "White Alto",
-        tagUr = "سفید آلٹو",
+        nameEn = "Mini Car",
+        nameUr = "منی کار",
+        tagEn = "Alto / Cultus",
+        tagUr = "آلٹو / کلٹس",
         seats = 4,
         baseFarePkr = 120,
         perKmPkr = 32,
         etaMin = 4
     ),
-    COMFORT(
-        id = "COMFORT",
-        nameEn = "Comfort Car",
-        nameUr = "کمفرٹ کار",
-        tagEn = "Silver Sedan",
-        tagUr = "سلور سیڈان",
+    AC_RIDE(
+        id = "AC_RIDE",
+        nameEn = "Comfort A/C Car",
+        nameUr = "کمفرٹ اے سی کار",
+        tagEn = "Corolla / City A/C",
+        tagUr = "کرولا / سٹی اے سی",
         seats = 4,
-        baseFarePkr = 240,
-        perKmPkr = 52,
+        baseFarePkr = 180,
+        perKmPkr = 42,
         etaMin = 5
     ),
     CITY_TO_CITY(
         id = "CITY_TO_CITY",
         nameEn = "City to City",
         nameUr = "شہر سے شہر",
-        tagEn = "Intercity AC",
-        tagUr = "انٹر سٹی اے سی",
+        tagEn = "Intercity Travel",
+        tagUr = "انٹر سٹی سفر",
         seats = 4,
         baseFarePkr = 1200,
         perKmPkr = 28,
         etaMin = 10,
         isCityToCityOnly = true
     ),
-    MOTO(
-        id = "MOTO",
-        nameEn = "Bike",
-        nameUr = "بائیک",
-        tagEn = "Fastest",
-        tagUr = "تیز ترین",
-        seats = 1,
-        baseFarePkr = 40,
-        perKmPkr = 16,
-        etaMin = 2
-    ),
     RICKSHAW(
         id = "RICKSHAW",
         nameEn = "Rickshaw",
         nameUr = "رکشہ",
-        tagEn = "CNG Classic",
-        tagUr = "سی این جی",
+        tagEn = "CNG Auto",
+        tagUr = "سی این جی آٹو",
         seats = 3,
         baseFarePkr = 70,
         perKmPkr = 24,
         etaMin = 3
     ),
-    AC_RIDE(
-        id = "AC_RIDE",
-        nameEn = "AC Ride",
-        nameUr = "اے سی رائیڈ",
-        tagEn = "Corolla AC",
-        tagUr = "کرولا اے سی",
+    MOTO(
+        id = "MOTO",
+        nameEn = "Bike",
+        nameUr = "بائیک",
+        tagEn = "Fastest • Lowest Fare",
+        tagUr = "تیز اور سستا ترین",
+        seats = 1,
+        baseFarePkr = 40,
+        perKmPkr = 16,
+        etaMin = 2
+    ),
+    // Legacy aliases retained so existing Firestore records remain readable without migration.
+    COMFORT(
+        id = "COMFORT",
+        nameEn = "Comfort A/C Car",
+        nameUr = "کمفرٹ اے سی کار",
+        tagEn = "Silver Sedan A/C",
+        tagUr = "سلور سیڈان اے سی",
         seats = 4,
         baseFarePkr = 180,
         perKmPkr = 42,
@@ -108,13 +109,13 @@ enum class VehicleCategory(
     ),
     PREMIUM_COMFORT(
         id = "PREMIUM_COMFORT",
-        nameEn = "Premium Comfort",
-        nameUr = "پریمیم کمفرٹ",
-        tagEn = "VIP Fortuner",
-        tagUr = "وی آئی پی",
+        nameEn = "Comfort A/C Car",
+        nameUr = "کمفرٹ اے سی کار",
+        tagEn = "VIP Sedan / SUV",
+        tagUr = "وی آئی پی اے سی",
         seats = 4,
-        baseFarePkr = 380,
-        perKmPkr = 75,
+        baseFarePkr = 280,
+        perKmPkr = 58,
         etaMin = 7
     );
 
@@ -124,9 +125,33 @@ enum class VehicleCategory(
         return ((raw + step / 2) / step) * step
     }
 
+    /**
+     * Maps legacy Firestore category IDs into the 5 primary business categories for ride matching.
+     */
+    fun canonicalPrimary(): VehicleCategory = when (this) {
+        COMFORT, PREMIUM_COMFORT -> AC_RIDE
+        else -> this
+    }
+
+    fun matchesCategoryId(otherId: String): Boolean =
+        this.canonicalPrimary() == fromId(otherId).canonicalPrimary()
+
     companion object {
-        fun fromId(id: String): VehicleCategory =
-            entries.firstOrNull { it.id == id } ?: ECONOMY
+        val primaryCategories: List<VehicleCategory> = listOf(
+            ECONOMY,      // 1. Mini Car
+            AC_RIDE,      // 2. Comfort A/C Car
+            CITY_TO_CITY, // 3. City to City
+            RICKSHAW,     // 4. Rickshaw
+            MOTO          // 5. Bike
+        )
+
+        fun fromId(id: String): VehicleCategory = when (id.trim().uppercase()) {
+            "MINI_CAR", "MINI" -> ECONOMY
+            "COMFORT_AC", "COMFORT_AC_CAR" -> AC_RIDE
+            "AUTO", "AUTO_RICKSHAW" -> RICKSHAW
+            "BIKE" -> MOTO
+            else -> entries.firstOrNull { it.id == id } ?: ECONOMY
+        }
     }
 }
 

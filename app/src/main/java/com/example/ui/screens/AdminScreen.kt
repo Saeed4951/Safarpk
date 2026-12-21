@@ -270,10 +270,10 @@ fun AdminScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        VehicleCategory.entries.forEach { cat ->
-                            val totalInCat = drivers.count { it.vehicleCategory == cat.id }
+                        VehicleCategory.primaryCategories.forEach { cat ->
+                            val totalInCat = drivers.count { cat.matchesCategoryId(it.vehicleCategory) }
                             val onlineInCat = drivers.count {
-                                it.vehicleCategory == cat.id && it.isOnline && it.isApproved && !it.isBlocked
+                                cat.matchesCategoryId(it.vehicleCategory) && it.isOnline && it.isApproved && !it.isBlocked
                             }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -980,7 +980,7 @@ fun AdminScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    VehicleCategory.entries.forEach { cat ->
+                    VehicleCategory.primaryCategories.forEach { cat ->
                         FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },

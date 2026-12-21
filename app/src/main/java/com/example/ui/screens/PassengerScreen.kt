@@ -319,7 +319,7 @@ fun PassengerScreen(
                     freeIntracityLeft = it.freeIntracityLeft,
                     freeCityToCityLeft = it.freeCityToCityLeft
                 ) &&
-                it.vehicleCategory == draft.selectedCategory.id
+                draft.selectedCategory.matchesCategoryId(it.vehicleCategory)
         }
     }
 
@@ -417,7 +417,7 @@ fun PassengerScreen(
                                 freeIntracityLeft = it.freeIntracityLeft,
                                 freeCityToCityLeft = it.freeCityToCityLeft
                             ) &&
-                            it.vehicleCategory == activeRide.vehicleCategory
+                            VehicleCategory.fromId(activeRide.vehicleCategory).matchesCategoryId(it.vehicleCategory)
                     }
                     WaitingAndBidsCard(
                         ride = activeRide,
@@ -2962,7 +2962,10 @@ private fun OnlineDriversShowcaseRow(
     var selectedCatFilter by remember { mutableStateOf("ALL") }
     val filteredDrivers = remember(drivers, selectedCatFilter) {
         if (selectedCatFilter == "ALL") drivers
-        else drivers.filter { it.vehicleCategory == selectedCatFilter }
+        else {
+            val targetCat = VehicleCategory.fromId(selectedCatFilter)
+            drivers.filter { targetCat.matchesCategoryId(it.vehicleCategory) }
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2993,8 +2996,8 @@ private fun OnlineDriversShowcaseRow(
                     selectedLabelColor = SafarLime
                 )
             )
-            VehicleCategory.entries.forEach { cat ->
-                if (drivers.any { it.vehicleCategory == cat.id }) {
+            VehicleCategory.primaryCategories.forEach { cat ->
+                if (drivers.any { cat.matchesCategoryId(it.vehicleCategory) }) {
                     FilterChip(
                         selected = selectedCatFilter == cat.id,
                         onClick = { selectedCatFilter = cat.id },
