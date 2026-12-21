@@ -141,7 +141,8 @@ fun EnterRouteFullScreenModal(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
 
     var activeField by remember { mutableStateOf(initialFocusField) }
-    var fromText by remember(draft.pickup.id) {
+    var pickupFieldEdited by remember { mutableStateOf(false) }
+    var fromText by remember {
         mutableStateOf(if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn)
     }
     var toText by remember {
@@ -168,6 +169,12 @@ fun EnterRouteFullScreenModal(
     var searchResults by remember(draft.activeCity) { mutableStateOf(activeCityLandmarks) }
     var isSearchingOsm by remember { mutableStateOf(false) }
     var isShowingLiveOsm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(draft.pickup.id, strings.isUrdu) {
+        if (!pickupFieldEdited) {
+            fromText = if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn
+        }
+    }
 
     val fromFocus = remember { FocusRequester() }
     val toFocus = remember { FocusRequester() }
@@ -363,6 +370,7 @@ fun EnterRouteFullScreenModal(
                             RouteInputBox(
                                 value = fromText,
                                 onValueChange = {
+                                    pickupFieldEdited = true
                                     fromText = it
                                     activeField = "FROM"
                                 },
@@ -373,12 +381,14 @@ fun EnterRouteFullScreenModal(
                                 focusRequester = fromFocus,
                                 onFocused = { activeField = "FROM" },
                                 onClear = {
+                                    pickupFieldEdited = true
                                     fromText = ""
                                     activeField = "FROM"
                                 },
                                 trailingAction = {
                                     IconButton(
                                         onClick = {
+                                            pickupFieldEdited = true
                                             keyboard?.hide()
                                             onSelectOnMap("FROM")
                                         },
@@ -438,6 +448,7 @@ fun EnterRouteFullScreenModal(
                         IconButton(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                pickupFieldEdited = true
                                 val oldFrom = fromText
                                 fromText = toText.ifBlank { if (strings.isUrdu) draft.dropoff.nameUr else draft.dropoff.nameEn }
                                 toText = oldFrom
@@ -528,6 +539,7 @@ fun EnterRouteFullScreenModal(
                                 Text(
                                     text = if (strings.isUrdu) "محفوظ بطور:" else "Label as:",
                                     fontSize = 11.sp,
+                
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -674,6 +686,7 @@ fun EnterRouteFullScreenModal(
                                     onSelect = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (activeField == "FROM") {
+                                            pickupFieldEdited = true
                                             onSetPickup(loc)
                                             fromText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             activeField = "TO"
@@ -716,6 +729,7 @@ fun EnterRouteFullScreenModal(
                                     onSelect = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (activeField == "FROM") {
+                                            pickupFieldEdited = true
                                             onSetPickup(customVillagePlace)
                                             fromText = customVillagePlace.nameEn
                                             if (!destinationChosen) {
@@ -789,6 +803,7 @@ fun EnterRouteFullScreenModal(
                                     onSelect = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (activeField == "FROM") {
+                                            pickupFieldEdited = true
                                             onSetPickup(loc)
                                             fromText = if (strings.isUrdu) loc.nameUr else loc.nameEn
                                             if (!destinationChosen) {

@@ -214,6 +214,7 @@ fun PassengerScreen(
     var isLocatingGps by remember { mutableStateOf(false) }
     var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
     var showOpenLocationSettings by remember { mutableStateOf(false) }
+    var hasAutoDetectedPickup by remember { mutableStateOf(false) }
 
     fun fetchAndApplyGpsPickup() {
         if (isLocatingGps) return
@@ -275,8 +276,10 @@ fun PassengerScreen(
         }
     }
 
-    fun onUseGpsClicked() {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    fun onUseGpsClicked(provideFeedback: Boolean = true) {
+        if (provideFeedback) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
         if (DeviceLocationHelper.hasLocationPermission(context)) {
             fetchAndApplyGpsPickup()
         } else {
@@ -286,6 +289,18 @@ fun PassengerScreen(
                     Manifest.permission.ACCESS_COARSE_LOCATION
                 )
             )
+        }
+    }
+
+    LaunchedEffect(showRouteModal, activeTab) {
+        if (activeTab == 0) {
+            val shouldAutoDetectPickup = showRouteModal || !hasAutoDetectedPickup
+            if (shouldAutoDetectPickup) {
+                hasAutoDetectedPickup = true
+                if (!DeviceLocationHelper.isGpsLocation(draft.pickup)) {
+                    onUseGpsClicked(provideFeedback = false)
+                }
+            }
         }
     }
 
