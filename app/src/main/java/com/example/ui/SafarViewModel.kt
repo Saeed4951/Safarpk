@@ -582,7 +582,7 @@ class SafarViewModel(
         pickup: PeshawarLocation,
         dropoff: PeshawarLocation
     ): CityRoute {
-        val distanceKm = PakistanData.roadDistanceKm(pickup.lat, pickup.lon, dropoff.lat, dropoff.lon)
+        val distanceKm = PeshawarData.roadDistanceKm(pickup.lat, pickup.lon, dropoff.lat, dropoff.lon)
         val durationMinutes = (distanceKm / 55.0 * 60.0).toInt().coerceAtLeast(4)
         val hours = durationMinutes / 60
         val minutes = durationMinutes % 60
