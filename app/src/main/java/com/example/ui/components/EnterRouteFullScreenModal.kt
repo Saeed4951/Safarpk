@@ -133,6 +133,7 @@ fun EnterRouteFullScreenModal(
     onSetDropoff: (PeshawarLocation) -> Unit,
     onSwapLocations: () -> Unit,
     onSetCityRoute: (CityRoute) -> Unit,
+    onDestinationConfirmed: () -> Unit,
     onSelectOnMap: (String) -> Unit, // "FROM" or "TO"
     onAdjustFare: (Int) -> Unit,
     onSetFare: (Int) -> Unit,
@@ -206,10 +207,19 @@ fun EnterRouteFullScreenModal(
 
     val activeQuery = if (activeField == "FROM") fromText else toText
 
+    fun finishDestinationSelection() {
+        destinationChosen = true
+        isTypingRoute = false
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        imm.hideSoftInputFromWindow(view.windowToken, 0)
+        onDestinationConfirmed()
+    }
+
     // Live debounced (500ms) OpenStreetMap (Nominatim) search across ALL of Pakistan (countrycodes=pk).
     // Cancelling this LaunchedEffect (on rapid typing, field/tab switch, or closing the modal) triggers OkHttp call.cancel().
     LaunchedEffect(activeQuery, activeField, selectedTab, draft.isCityToCity, draft.activeCity) {
-        if (selectedTab != "SUGGESTED" || draft.isCityToCity) {
+        if (selectedTab != "SUGGESTED") {
             isSearchingOsm = false
             return@LaunchedEffect
         }
@@ -271,18 +281,20 @@ fun EnterRouteFullScreenModal(
 
     // Allows riders in any remote village (e.g. District Kurram, Hangu, KPK, or across Pakistan)
     // to book using their exact village/mohallah name even if unlisted on OpenStreetMap.
-    val customVillagePlace = remember(activeQuery, draft.activeCity, draft.pickup, draft.dropoff, activeField, destinationChosen, draft.isCityToCity, selectedTab) {
+    val customVillagePlace = remember(activeQuery, draft.activeCity, draft.pickup, draft.dropoff, activeField, destinationChosen, draft.isCityToCity, selectedTab, searchResults) {
         val q = activeQuery.trim()
+        val hasOfflineMatch = q.isNotEmpty() &&
+            NominatimGeocodingClient.searchLocalLandmarks(q, draft.activeCity).isNotEmpty()
         val isPreFilledPickup = activeField == "FROM" &&
             (q.equals(draft.pickup.nameEn, ignoreCase = true) || q == draft.pickup.nameUr)
         val isPreFilledDropoff = activeField == "TO" && destinationChosen &&
             (q.equals(draft.dropoff.nameEn, ignoreCase = true) || q == draft.dropoff.nameUr)
-        if (q.length < 2 || isPreFilledPickup || isPreFilledDropoff || draft.isCityToCity || selectedTab != "SUGGESTED") {
+        if (q.length < 2 || hasOfflineMatch || isPreFilledPickup || isPreFilledDropoff || selectedTab != "SUGGESTED") {
             null
         } else {
             val matchedHub = PakistanData.findCityHubByName(q) ?: PakistanData.findCityHubByName(draft.activeCity)
-            val baseLat = if (PakistanData.findCityHubByName(q) != null) matchedHub?.lat ?: draft.pickup.lat else draft.pickup.lat
-            val baseLon = if (PakistanData.findCityHubByName(q) != null) matchedHub?.lon ?: draft.pickup.lon else draft.pickup.lon
+            val baseLat = matchedHub?.lat ?: draft.pickup.lat
+            val baseLon = matchedHub?.lon ?: draft.pickup.lon
             val slug = q.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24).ifBlank { "village" }
             PeshawarLocation(
                 id = "custom_$slug",
@@ -290,8 +302,8 @@ fun EnterRouteFullScreenModal(
                 nameUr = q,
                 mapX = 0.5f,
                 mapY = 0.5f,
-                landmarkEn = "${matchedHub?.nameEn ?: draft.activeCity}, ${matchedHub?.province ?: "Pakistan"} • Custom Village / Area",
-                landmarkUr = "${matchedHub?.nameUr ?: draft.activeCity} • گاؤں / علاقہ",
+                landmarkEn = "Approximate offline pin near ${matchedHub?.nameEn ?: draft.activeCity}, ${matchedHub?.province ?: "Pakistan"}",
+                landmarkUr = "${matchedHub?.nameUr ?: draft.activeCity} کے قریب عارضی آف لائن پن",
                 lat = baseLat,
                 lon = baseLon
             )
@@ -623,6 +635,79 @@ fun EnterRouteFullScreenModal(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     if (draft.isCityToCity && selectedTab == "SUGGESTED") {
+                        if (activeQuery.trim().length >= 2) {
+                            if (customVillagePlace != null) {
+                                item(key = "custom_city_route_place") {
+                                    PlaceSearchRow(
+                                        title = if (strings.isUrdu) {
+                                            "یہ جگہ استعمال کریں: ${customVillagePlace.nameUr}"
+                                        } else {
+                                            "Use: \"${customVillagePlace.nameEn}\""
+                                        },
+                                        subtitle = if (strings.isUrdu) customVillagePlace.landmarkUr else customVillagePlace.landmarkEn,
+                                        distanceText = if (strings.isUrdu) "آف لائن" else "Offline",
+                                        leadingIcon = Icons.Rounded.PinDrop,
+                                        iconTint = if (isDark) SafarLime else SafarEmeraldVibrant,
+                                        isSaved = false,
+                                        showBookmark = false,
+                                        onSelect = {
+                                            if (activeField == "FROM") {
+                                                pickupFieldEdited = true
+                                                onSetPickup(customVillagePlace)
+                                                fromText = customVillagePlace.nameEn
+                                                activeField = "TO"
+                                                runCatching { toFocus.requestFocus() }
+                                            } else {
+                                                onSetDropoff(customVillagePlace)
+                                                toText = customVillagePlace.nameEn
+                                                finishDestinationSelection()
+                                            }
+                                        },
+                                        onToggleSave = {},
+                                        testTag = "route_custom_city_place"
+                                    )
+                                }
+                            }
+                            itemsIndexed(searchResults, key = { index, loc -> "city_place_${loc.id}_$index" }) { index, loc ->
+                                val km = searchDistanceById[loc.id] ?: 0.0
+                                PlaceSearchRow(
+                                    title = if (strings.isUrdu) loc.nameUr else loc.nameEn,
+                                    subtitle = if (strings.isUrdu) loc.landmarkUr else loc.landmarkEn,
+                                    distanceText = if (km <= 0.05) {
+                                        if (strings.isUrdu) "پک اپ" else "Pickup"
+                                    } else {
+                                        if (strings.isUrdu) "$km کلومیٹر" else "$km km"
+                                    },
+                                    leadingIcon = Icons.Rounded.Place,
+                                    iconTint = if (activeField == "FROM") (if (isDark) SafarLime else SafarEmeraldVibrant) else SafarRed,
+                                    isSaved = SavedPlacesStore.isSaved(savedPlaces, loc.id),
+                                    showBookmark = true,
+                                    onSelect = {
+                                        if (activeField == "FROM") {
+                                            pickupFieldEdited = true
+                                            onSetPickup(loc)
+                                            fromText = if (strings.isUrdu) loc.nameUr else loc.nameEn
+                                            activeField = "TO"
+                                            runCatching { toFocus.requestFocus() }
+                                        } else {
+                                            onSetDropoff(loc)
+                                            toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
+                                            finishDestinationSelection()
+                                        }
+                                    },
+                                    onToggleSave = {
+                                        savedPlaces = SavedPlacesStore.toggleBookmark(context, loc)
+                                    },
+                                    testTag = "city_route_place_${loc.id}"
+                                )
+                                if (index < searchResults.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                        modifier = Modifier.padding(start = 52.dp)
+                                    )
+                                }
+                            }
+                        }
                         itemsIndexed(cityRoutesFiltered, key = { _, r -> "modal_city_${r.id}" }) { idx, route ->
                             val est = VehicleCategory.CITY_TO_CITY.estimateFare(route.distanceKm)
                             PlaceSearchRow(
@@ -638,10 +723,7 @@ fun EnterRouteFullScreenModal(
                                     onSetCityRoute(route)
                                     fromText = if (strings.isUrdu) route.fromUr else route.fromEn
                                     toText = if (strings.isUrdu) route.toUr else route.toEn
-                                    destinationChosen = true
-                                    isTypingRoute = false
-                                    focusManager.clearFocus(force = true)
-                                    imm.hideSoftInputFromWindow(view.windowToken, 0)
+                                    finishDestinationSelection()
                                 },
                                 onToggleSave = {},
                                 testTag = "modal_city_row_${route.id}"
@@ -729,10 +811,7 @@ fun EnterRouteFullScreenModal(
                                         } else {
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
-                                            destinationChosen = true
-                                            isTypingRoute = false
-                                            focusManager.clearFocus(force = true)
-                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
+                                            finishDestinationSelection()
                                         }
                                     },
                                     onToggleSave = {
@@ -755,7 +834,7 @@ fun EnterRouteFullScreenModal(
                                     title = if (strings.isUrdu) {
                                         "یہ گاؤں / جگہ منتخب کریں: ${customVillagePlace.nameUr}"
                                     } else {
-                                        "Use village / area: \"${customVillagePlace.nameEn}\""
+                                        "Use: \"${customVillagePlace.nameEn}\""
                                     },
                                     subtitle = if (strings.isUrdu) customVillagePlace.landmarkUr else customVillagePlace.landmarkEn,
                                     distanceText = if (strings.isUrdu) "کسٹم" else "Custom",
@@ -776,10 +855,7 @@ fun EnterRouteFullScreenModal(
                                         } else {
                                             onSetDropoff(customVillagePlace)
                                             toText = customVillagePlace.nameEn
-                                            destinationChosen = true
-                                            isTypingRoute = false
-                                            focusManager.clearFocus(force = true)
-                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
+                                            finishDestinationSelection()
                                         }
                                     },
                                     onToggleSave = {
@@ -851,10 +927,7 @@ fun EnterRouteFullScreenModal(
                                         } else {
                                             onSetDropoff(loc)
                                             toText = if (strings.isUrdu) loc.nameUr else loc.nameEn
-                                            destinationChosen = true
-                                            isTypingRoute = false
-                                            focusManager.clearFocus(force = true)
-                                            imm.hideSoftInputFromWindow(view.windowToken, 0)
+                                            finishDestinationSelection()
                                         }
                                     },
                                     onToggleSave = {

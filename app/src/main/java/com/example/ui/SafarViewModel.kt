@@ -54,7 +54,7 @@ data class BookingDraft(
     val isLoadingRoute: Boolean = false
 ) {
     val distanceKm: Double
-        get() = if (isCityToCity) cityRoute.distanceKm
+        get() = if (isCityToCity) liveRoute?.takeIf { it.isLiveRoadRoute }?.distanceKm ?: cityRoute.distanceKm
         else liveRoute?.distanceKm ?: PeshawarData.distanceBetween(pickup, dropoff)
 
     val recommendedFarePkr: Int
@@ -293,11 +293,6 @@ class SafarViewModel(
 
     private fun refreshLiveRoadRoute() {
         val current = _draft.value
-        if (current.isCityToCity) {
-            routeFetchJob?.cancel()
-            _draft.update { it.copy(isLoadingRoute = false) }
-            return
-        }
         val pickup = current.pickup
         val dropoff = current.dropoff
         routeFetchJob?.cancel()
@@ -311,7 +306,10 @@ class SafarViewModel(
             delay(300L) // Debounce rapid taps/GPS jitter on weak 3G/4G
             val result = OsrmRoutingClient.fetchRoute(pickup, dropoff)
             _draft.update { draft ->
-                if (!draft.isCityToCity && draft.pickup.id == pickup.id && draft.dropoff.id == dropoff.id) {
+                if (draft.pickup.id == pickup.id && draft.dropoff.id == dropoff.id &&
+                    draft.pickup.lat == pickup.lat && draft.pickup.lon == pickup.lon &&
+                    draft.dropoff.lat == dropoff.lat && draft.dropoff.lon == dropoff.lon
+                ) {
                     val updated = draft.copy(liveRoute = result, isLoadingRoute = false)
                     updated.copy(offeredFarePkr = updated.recommendedFarePkr)
                 } else {
@@ -370,7 +368,7 @@ class SafarViewModel(
         _syncError.value = null
         viewModelScope.launch {
             repository.forceReconnectNetwork()
-            if (!_draft.value.isCityToCity && _draft.value.pickup.id != _draft.value.dropoff.id) {
+            if (_draft.value.pickup.id != _draft.value.dropoff.id) {
                 refreshLiveRoadRoute()
             }
             if (showFeedbackToast) {
@@ -396,10 +394,35 @@ class SafarViewModel(
             } else {
                 current.selectedCategory
             }
-            val updated = current.copy(isCityToCity = enabled, selectedCategory = nextCat)
+            val routePickup = if (enabled && !current.isCityToCity) {
+                locationForCityEndpoint(current.cityRoute.fromEn)
+            } else if (!enabled && current.isCityToCity) {
+                PakistanData.defaultPickupForCity(current.activeCity)
+            } else {
+                current.pickup
+            }
+            val routeDropoff = if (enabled && !current.isCityToCity) {
+                locationForCityEndpoint(current.cityRoute.toEn)
+            } else if (!enabled && current.isCityToCity) {
+                PakistanData.defaultDropoffForCity(current.activeCity)
+            } else {
+                current.dropoff
+            }
+            val updated = current.copy(
+                activeCity = if (enabled && !current.isCityToCity) {
+                    PakistanData.detectCityForCoordinates(routePickup.lat, routePickup.lon)
+                } else {
+                    current.activeCity
+                },
+                isCityToCity = enabled,
+                selectedCategory = nextCat,
+                pickup = routePickup,
+                dropoff = routeDropoff,
+                liveRoute = if (enabled != current.isCityToCity) null else current.liveRoute
+            )
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
-        if (!enabled) refreshLiveRoadRoute()
+        refreshLiveRoadRoute()
     }
 
     fun selectActiveCity(cityName: String, movePickupToCity: Boolean = true) {
@@ -431,7 +454,15 @@ class SafarViewModel(
     fun setPickup(loc: PeshawarLocation) {
         val detectedCity = PakistanData.detectCityForCoordinates(loc.lat, loc.lon)
         _draft.update { current ->
-            val updated = current.copy(pickup = loc, activeCity = detectedCity)
+            val updated = current.copy(
+                pickup = loc,
+                activeCity = detectedCity,
+                cityRoute = if (current.isCityToCity) {
+                    cityRouteForEndpoints(current.cityRoute, loc, current.dropoff)
+                } else {
+                    current.cityRoute
+                }
+            )
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
         refreshLiveRoadRoute()
@@ -439,7 +470,14 @@ class SafarViewModel(
 
     fun setDropoff(loc: PeshawarLocation) {
         _draft.update { current ->
-            val updated = current.copy(dropoff = loc)
+            val updated = current.copy(
+                dropoff = loc,
+                cityRoute = if (current.isCityToCity) {
+                    cityRouteForEndpoints(current.cityRoute, current.pickup, loc)
+                } else {
+                    current.cityRoute
+                }
+            )
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
         refreshLiveRoadRoute()
@@ -449,24 +487,46 @@ class SafarViewModel(
         _draft.update { current ->
             if (current.isCityToCity) {
                 val r = current.cityRoute
+                val swappedRoute = r.copy(
+                    fromEn = r.toEn,
+                    fromUr = r.toUr,
+                    toEn = r.fromEn,
+                    toUr = r.fromUr
+                )
                 current.copy(
-                    cityRoute = r.copy(
-                        fromEn = r.toEn,
-                        fromUr = r.toUr,
-                        toEn = r.fromEn,
-                        toUr = r.fromUr
-                    )
+                    cityRoute = swappedRoute,
+                    pickup = locationForCityEndpoint(swappedRoute.fromEn),
+                    dropoff = locationForCityEndpoint(swappedRoute.toEn),
+                    liveRoute = null
                 )
             } else {
                 current.copy(pickup = current.dropoff, dropoff = current.pickup)
             }
         }
-        if (!_draft.value.isCityToCity) refreshLiveRoadRoute()
+        refreshLiveRoadRoute()
     }
 
     fun setCityRoute(route: CityRoute) {
         _draft.update { current ->
-            val updated = current.copy(cityRoute = route)
+            val pickup = locationForCityEndpoint(route.fromEn)
+            val dropoff = locationForCityEndpoint(route.toEn)
+            val updated = current.copy(
+                activeCity = PakistanData.detectCityForCoordinates(pickup.lat, pickup.lon),
+                pickup = pickup,
+                dropoff = dropoff,
+                cityRoute = route,
+                liveRoute = null
+            )
+            updated.copy(offeredFarePkr = updated.recommendedFarePkr)
+        }
+        refreshLiveRoadRoute()
+    }
+
+    fun selectRouteAlternative(index: Int) {
+        _draft.update { current ->
+            val route = current.liveRoute ?: return@update current
+            val selectedRoute = route.selectRouteOption(index) ?: return@update current
+            val updated = current.copy(liveRoute = selectedRoute)
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
     }
@@ -474,9 +534,68 @@ class SafarViewModel(
     fun selectVehicleCategory(category: VehicleCategory) {
         _draft.update { current ->
             val isIntercity = category == VehicleCategory.CITY_TO_CITY
-            val updated = current.copy(selectedCategory = category, isCityToCity = isIntercity)
+            val enteringIntercity = isIntercity && !current.isCityToCity
+            val pickup = if (enteringIntercity) locationForCityEndpoint(current.cityRoute.fromEn) else current.pickup
+            val dropoff = if (enteringIntercity) locationForCityEndpoint(current.cityRoute.toEn) else current.dropoff
+            val updated = current.copy(
+                activeCity = if (enteringIntercity) PakistanData.detectCityForCoordinates(pickup.lat, pickup.lon) else current.activeCity,
+                selectedCategory = category,
+                isCityToCity = isIntercity,
+                pickup = pickup,
+                dropoff = dropoff,
+                liveRoute = if (enteringIntercity) null else current.liveRoute
+            )
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
         }
+        refreshLiveRoadRoute()
+    }
+
+    private fun locationForCityEndpoint(endpoint: String): PeshawarLocation {
+        val locations = PeshawarData.intracityLocations + PakistanData.majorCityHubs.flatMap { it.landmarks }
+        val normalized = endpoint.trim().lowercase()
+        locations.firstOrNull { it.nameEn.trim().lowercase() == normalized }?.let { return it }
+
+        val parenthetical = Regex("\\(([^)]+)\\)").find(endpoint)?.groupValues?.getOrNull(1)?.trim()
+        if (!parenthetical.isNullOrBlank()) {
+            locations.firstOrNull {
+                it.nameEn.contains(parenthetical, ignoreCase = true) ||
+                    it.landmarkEn.contains(parenthetical, ignoreCase = true)
+            }?.let { return it }
+        }
+
+        val hub = PakistanData.findCityHubByName(endpoint) ?: PakistanData.majorCityHubs.firstOrNull {
+            it.nameEn.contains(endpoint, ignoreCase = true) ||
+                endpoint.contains(it.nameEn, ignoreCase = true)
+        }
+        if (hub != null) {
+            val landmarks = PakistanData.landmarksForCity(hub.nameEn)
+            return landmarks.firstOrNull { it.nameEn.contains(endpoint, ignoreCase = true) }
+                ?: PakistanData.defaultPickupForCity(hub.nameEn)
+        }
+
+        return locations.firstOrNull { it.nameEn.contains(endpoint, ignoreCase = true) }
+            ?: PakistanData.defaultPickupForCity(PakistanData.detectCityForCoordinates(_draft.value.pickup.lat, _draft.value.pickup.lon))
+    }
+
+    private fun cityRouteForEndpoints(
+        existing: CityRoute,
+        pickup: PeshawarLocation,
+        dropoff: PeshawarLocation
+    ): CityRoute {
+        val distanceKm = PakistanData.roadDistanceKm(pickup.lat, pickup.lon, dropoff.lat, dropoff.lon)
+        val durationMinutes = (distanceKm / 55.0 * 60.0).toInt().coerceAtLeast(4)
+        val hours = durationMinutes / 60
+        val minutes = durationMinutes % 60
+        return existing.copy(
+            id = "custom_${pickup.id}_${dropoff.id}",
+            fromEn = pickup.nameEn,
+            fromUr = pickup.nameUr,
+            toEn = dropoff.nameEn,
+            toUr = dropoff.nameUr,
+            distanceKm = distanceKm,
+            durationLabelEn = if (hours > 0) "${hours}h ${minutes}m" else "${durationMinutes}m",
+            durationLabelUr = if (hours > 0) "$hours گھنٹے $minutes منٹ" else "$durationMinutes منٹ"
+        )
     }
 
     fun adjustOfferedFare(delta: Int) {

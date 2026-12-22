@@ -29,7 +29,25 @@ data class OsrmRouteResult(
     val points: List<GeoPoint>,
     val distanceKm: Double,
     val durationMinutes: Int,
-    val isLiveRoadRoute: Boolean
+    val isLiveRoadRoute: Boolean,
+    val routeOptions: List<OsrmRouteOption> = emptyList(),
+    val selectedRouteIndex: Int = 0
+) {
+    fun selectRouteOption(index: Int): OsrmRouteResult? {
+        val option = routeOptions.getOrNull(index) ?: return null
+        return copy(
+            points = option.points,
+            distanceKm = option.distanceKm,
+            durationMinutes = option.durationMinutes,
+            selectedRouteIndex = index
+        )
+    }
+}
+
+data class OsrmRouteOption(
+    val points: List<GeoPoint>,
+    val distanceKm: Double,
+    val durationMinutes: Int
 )
 
 /**
@@ -111,7 +129,7 @@ object OsrmRoutingClient {
         }
 
         return withContext(Dispatchers.IO) {
-            val url = "$OSRM_BASE/${pickup.lon},${pickup.lat};${dropoff.lon},${dropoff.lat}?overview=full&geometries=geojson"
+            val url = "$OSRM_BASE/${pickup.lon},${pickup.lat};${dropoff.lon},${dropoff.lat}?overview=full&geometries=geojson&alternatives=true"
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", "SafarPK-Android/1.0 (https://safarpk.app)")
@@ -129,30 +147,34 @@ object OsrmRoutingClient {
                     if (routes == null || routes.length() == 0) {
                         return@withContext estimateFallbackRoute(pickup, dropoff)
                     }
-                    val route0 = routes.getJSONObject(0)
-                    val distMeters = route0.optDouble("distance", 0.0)
-                    val durationSec = route0.optDouble("duration", 0.0)
-                    val geom = route0.optJSONObject("geometry")
-                    val coords = geom?.optJSONArray("coordinates")
-                    val geoPoints = buildList {
-                        if (coords != null) {
-                            for (i in 0 until coords.length()) {
-                                val pair = coords.getJSONArray(i)
-                                val lon = pair.getDouble(0)
-                                val lat = pair.getDouble(1)
-                                add(GeoPoint(lat, lon))
+                    val routeOptions = buildList {
+                        for (index in 0 until minOf(routes.length(), 3)) {
+                            val route = routes.getJSONObject(index)
+                            val coords = route.optJSONObject("geometry")?.optJSONArray("coordinates")
+                            val points = buildList {
+                                if (coords != null) {
+                                    for (pointIndex in 0 until coords.length()) {
+                                        val pair = coords.getJSONArray(pointIndex)
+                                        add(GeoPoint(pair.getDouble(1), pair.getDouble(0)))
+                                    }
+                                }
+                            }.ifEmpty {
+                                listOf(GeoPoint(pickup.lat, pickup.lon), GeoPoint(dropoff.lat, dropoff.lon))
                             }
+                            val distanceKm =
+                                (route.optDouble("distance", 0.0) / 1000.0 * 10.0).roundToInt().coerceAtLeast(10) / 10.0
+                            val durationMinutes =
+                                (route.optDouble("duration", 0.0) / 60.0).roundToInt().coerceAtLeast(3)
+                            add(OsrmRouteOption(points, distanceKm, durationMinutes))
                         }
-                    }.ifEmpty {
-                        listOf(GeoPoint(pickup.lat, pickup.lon), GeoPoint(dropoff.lat, dropoff.lon))
                     }
-                    val distanceKm = ((distMeters / 1000.0) * 10.0).roundToInt().coerceAtLeast(10) / 10.0
-                    val durationMin = (durationSec / 60.0).roundToInt().coerceAtLeast(3)
+                    val primaryRoute = routeOptions.first()
                     OsrmRouteResult(
-                        points = geoPoints,
-                        distanceKm = distanceKm,
-                        durationMinutes = durationMin,
-                        isLiveRoadRoute = true
+                        points = primaryRoute.points,
+                        distanceKm = primaryRoute.distanceKm,
+                        durationMinutes = primaryRoute.durationMinutes,
+                        isLiveRoadRoute = true,
+                        routeOptions = routeOptions
                     ).also {
                         cache[key] = it
                         LocalMapCache.putRoute(key, it)

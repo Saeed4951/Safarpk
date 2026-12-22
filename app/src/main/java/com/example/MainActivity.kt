@@ -553,6 +553,7 @@ private fun AuthenticatedSafarApp(
                         onSwapLocations = viewModel::swapLocations,
                         onSetCityRoute = viewModel::setCityRoute,
                         onSelectCategory = viewModel::selectVehicleCategory,
+                        onSelectRouteAlternative = viewModel::selectRouteAlternative,
                         onAdjustFare = viewModel::adjustOfferedFare,
                         onSetFare = viewModel::setOfferedFare,
                         onSetPayment = viewModel::setPaymentMethod,

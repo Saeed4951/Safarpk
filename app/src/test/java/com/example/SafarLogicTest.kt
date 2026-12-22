@@ -2,10 +2,14 @@ package com.example
 
 import com.example.model.PeshawarData
 import com.example.model.VehicleCategory
+import com.example.data.maps.NominatimGeocodingClient
+import com.example.data.maps.OsrmRouteOption
+import com.example.data.maps.OsrmRouteResult
 import com.example.ui.BookingDraft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.osmdroid.util.GeoPoint
 
 class SafarLogicTest {
 
@@ -119,6 +123,50 @@ class SafarLogicTest {
         val keyA = com.example.data.maps.OsrmRoutingClient.routeCacheKey(gpsA, dropoff)
         val keyB = com.example.data.maps.OsrmRoutingClient.routeCacheKey(gpsB, dropoff)
         assertTrue("Distinct GPS coordinates must not share cache key", keyA != keyB)
+    }
+
+    @Test
+    fun offlinePakistanSearch_findsAirportCoordinatesAcrossCities() {
+        val islamabadAirport = NominatimGeocodingClient
+            .searchLocalLandmarks("Islamabad International Airport", "Peshawar")
+            .firstOrNull { it.id == "isb_airport" }
+        assertTrue("Islamabad airport should be available offline nationwide", islamabadAirport != null)
+        assertEquals(33.5491, islamabadAirport!!.lat, 0.0001)
+        assertEquals(72.8257, islamabadAirport.lon, 0.0001)
+
+        val peshawarAirport = NominatimGeocodingClient
+            .searchLocalLandmarks("Bacha Khan Airport", "Karachi")
+            .firstOrNull { it.id == "airport" }
+        assertTrue("Bacha Khan airport should be searchable offline from another city", peshawarAirport != null)
+    }
+
+    @Test
+    fun selectingRouteOption_updatesGeometryDistanceAndDuration() {
+        val primary = OsrmRouteOption(
+            points = listOf(GeoPoint(33.0, 72.0), GeoPoint(34.0, 73.0)),
+            distanceKm = 120.0,
+            durationMinutes = 90
+        )
+        val alternate = OsrmRouteOption(
+            points = listOf(GeoPoint(33.1, 72.1), GeoPoint(34.1, 73.1)),
+            distanceKm = 135.5,
+            durationMinutes = 82
+        )
+        val route = OsrmRouteResult(
+            points = primary.points,
+            distanceKm = primary.distanceKm,
+            durationMinutes = primary.durationMinutes,
+            isLiveRoadRoute = true,
+            routeOptions = listOf(primary, alternate)
+        )
+
+        val selected = route.selectRouteOption(1)
+        assertTrue(selected != null)
+        assertEquals(1, selected!!.selectedRouteIndex)
+        assertEquals(alternate.points, selected.points)
+        assertEquals(135.5, selected.distanceKm, 0.0)
+        assertEquals(82, selected.durationMinutes)
+        assertTrue(route.selectRouteOption(2) == null)
     }
 
     @Test

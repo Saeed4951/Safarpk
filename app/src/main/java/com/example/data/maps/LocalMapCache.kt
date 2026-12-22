@@ -133,11 +133,41 @@ object LocalMapCache {
                         points.add(GeoPoint(pair.getDouble(0), pair.getDouble(1)))
                     }
                     if (points.size >= 2) {
+                        val distanceKm = obj.optDouble("d", 0.0)
+                        val durationMinutes = obj.optInt("m", 5)
+                        val optionArray = obj.optJSONArray("routes")
+                        val options = if (optionArray == null) {
+                            listOf(OsrmRouteOption(points, distanceKm, durationMinutes))
+                        } else {
+                            buildList {
+                                for (routeIndex in 0 until optionArray.length()) {
+                                    val route = optionArray.getJSONObject(routeIndex)
+                                    val routePoints = route.optJSONArray("pts") ?: continue
+                                    val decodedPoints = buildList {
+                                        for (pointIndex in 0 until routePoints.length()) {
+                                            val pair = routePoints.getJSONArray(pointIndex)
+                                            add(GeoPoint(pair.getDouble(0), pair.getDouble(1)))
+                                        }
+                                    }
+                                    if (decodedPoints.size >= 2) {
+                                        add(
+                                            OsrmRouteOption(
+                                                decodedPoints,
+                                                route.optDouble("d", distanceKm),
+                                                route.optInt("m", durationMinutes)
+                                            )
+                                        )
+                                    }
+                                }
+                            }.ifEmpty { listOf(OsrmRouteOption(points, distanceKm, durationMinutes)) }
+                        }
                         return OsrmRouteResult(
                             points = points,
-                            distanceKm = obj.optDouble("d", 0.0),
-                            durationMinutes = obj.optInt("m", 5),
-                            isLiveRoadRoute = true
+                            distanceKm = distanceKm,
+                            durationMinutes = durationMinutes,
+                            isLiveRoadRoute = true,
+                            routeOptions = options,
+                            selectedRouteIndex = obj.optInt("selected", 0).coerceIn(options.indices)
                         )
                     }
                 }
@@ -157,13 +187,28 @@ object LocalMapCache {
             sampled.forEach { gp ->
                 ptsJson.put(JSONArray().put(gp.latitude).put(gp.longitude))
             }
+            val routesJson = JSONArray()
+            result.routeOptions.take(3).forEach { option ->
+                val routePoints = JSONArray()
+                downsamplePoints(option.points, MAX_ROUTE_POINTS_SAVED).forEach { point ->
+                    routePoints.put(JSONArray().put(point.latitude).put(point.longitude))
+                }
+                routesJson.put(
+                    JSONObject()
+                        .put("d", option.distanceKm)
+                        .put("m", option.durationMinutes)
+                        .put("pts", routePoints)
+                )
+            }
             next.put(
                 JSONObject()
                     .put("k", cacheKey)
                     .put("t", System.currentTimeMillis())
                     .put("d", result.distanceKm)
                     .put("m", result.durationMinutes)
+                    .put("selected", result.selectedRouteIndex)
                     .put("pts", ptsJson)
+                    .put("routes", routesJson)
             )
             val now = System.currentTimeMillis()
             for (i in 0 until existing.length()) {

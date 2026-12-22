@@ -325,8 +325,9 @@ fun PeshawarInteractiveMap(
                 // Dark mode tile inversion (only apply when changed)
                 val themeTag = if (isDark) "dark" else "light"
                 val overlaySignature = "$themeTag|${pickup.id}|${pickup.lat}|${pickup.lon}|" +
-                    "${dropoff.id}|${dropoff.lat}|${dropoff.lon}|${activeRoute.points.size}|" +
-                    "${activeRoute.isLiveRoadRoute}|$onlineDriversCount|$isUrdu|${selectedCategory.id}|" +
+                    "${dropoff.id}|${dropoff.lat}|${dropoff.lon}|${activeRoute.points.hashCode()}|" +
+                    "${activeRoute.isLiveRoadRoute}|${activeRoute.selectedRouteIndex}|${activeRoute.routeOptions.size}|" +
+                    "$onlineDriversCount|$isUrdu|${selectedCategory.id}|" +
                     "${activeRideStatus.orEmpty()}|$driverApproachStep"
                 if (map.tag == overlaySignature) return@AndroidView
                 map.tag = overlaySignature
@@ -336,6 +337,22 @@ fun PeshawarInteractiveMap(
                 )
 
                 map.overlays.clear()
+
+                activeRoute.routeOptions.forEachIndexed { index, option ->
+                    if (index != activeRoute.selectedRouteIndex && option.points.size >= 2) {
+                        map.overlays.add(
+                            Polyline(map).apply {
+                                setPoints(option.points)
+                                outlinePaint.color = (if (isDark) Color(0xFFB8C5BC) else Color(0xFF718078))
+                                    .copy(alpha = 0.62f)
+                                    .toArgb()
+                                outlinePaint.strokeWidth = 7f
+                                outlinePaint.strokeCap = Paint.Cap.ROUND
+                                outlinePaint.strokeJoin = Paint.Join.ROUND
+                            }
+                        )
+                    }
+                }
 
                 // Route road glow + crisp polyline
                 if (activeRoute.points.size >= 2) {

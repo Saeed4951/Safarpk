@@ -170,6 +170,7 @@ fun PassengerScreen(
     onSwapLocations: () -> Unit,
     onSetCityRoute: (CityRoute) -> Unit,
     onSelectCategory: (VehicleCategory) -> Unit,
+    onSelectRouteAlternative: (Int) -> Unit = {},
     onAdjustFare: (Int) -> Unit,
     onSetFare: (Int) -> Unit,
     onSetPayment: (PaymentMethod) -> Unit,
@@ -205,6 +206,10 @@ fun PassengerScreen(
     var showRouteModal by remember { mutableStateOf(false) }
     var routeModalFocusField by remember { mutableStateOf("TO") }
     var routeModalDestinationChosen by remember { mutableStateOf(false) }
+    var showFareControls by remember { mutableStateOf(false) }
+    var returnToRouteModalAfterMapPick by remember { mutableStateOf(false) }
+    var autoAcceptOffer by remember { mutableStateOf(false) }
+    var autoAcceptedRideId by remember { mutableStateOf<Long?>(null) }
     var mapPickMode by remember { mutableStateOf<String?>(null) } // "FROM" or "TO"
     var isConfirmingMapPick by remember { mutableStateOf(false) }
     var showChatSheet by remember { mutableStateOf(false) }
@@ -330,6 +335,17 @@ fun PassengerScreen(
         else allBids.filter { it.rideId == activeRide.id && it.status == BidStatus.PENDING.name }
     }
 
+    LaunchedEffect(activeRide?.id, incomingBids.map { it.id }, autoAcceptOffer) {
+        val ride = activeRide ?: return@LaunchedEffect
+        if (!autoAcceptOffer || ride.status != RideStatus.OPEN.name || autoAcceptedRideId == ride.id) {
+            return@LaunchedEffect
+        }
+        val firstPendingBid = incomingBids.minByOrNull { it.createdAt } ?: return@LaunchedEffect
+        autoAcceptedRideId = ride.id
+        autoAcceptOffer = false
+        onAcceptBid(firstPendingBid)
+    }
+
     val realOnlineDriversInCat = remember(drivers, draft.selectedCategory, draft.isCityToCity, draft.activeCity) {
         drivers.count {
             it.isApproved && !it.isBlocked && it.isOnline &&
@@ -416,29 +432,41 @@ fun PassengerScreen(
         onSetPickup = onSetPickup,
         onSetDropoff = onSetDropoff,
         onSetCityRoute = onSetCityRoute,
+        onSelectRouteAlternative = onSelectRouteAlternative,
         onSelectCategory = onSelectCategory,
         onOpenPickupPicker = {
-            routeModalFocusField = "FROM"
-            routeModalDestinationChosen = false
-            showRouteModal = true
+            showFareControls = false
+            showRouteModal = false
+            returnToRouteModalAfterMapPick = false
+            mapPickMode = "FROM"
         },
         onOpenFareDrawer = {
             routeModalFocusField = "TO"
             routeModalDestinationChosen = false
+            showFareControls = false
             showRouteModal = true
         },
         onSelectSmartPlace = { loc ->
             onSetDropoff(loc)
-            routeModalFocusField = "TO"
-            routeModalDestinationChosen = true
-            showRouteModal = true
+            showFareControls = true
+            showRouteModal = false
         },
         onSelectSmartCityRoute = { route ->
             onSetCityRoute(route)
-            routeModalFocusField = "TO"
-            routeModalDestinationChosen = true
-            showRouteModal = true
+            showFareControls = true
+            showRouteModal = false
         },
+        showFareControls = showFareControls,
+        autoAcceptOffer = autoAcceptOffer,
+        onToggleAutoAcceptOffer = { autoAcceptOffer = it },
+        onAdjustFare = onAdjustFare,
+        onSetFare = onSetFare,
+        onSetPayment = onSetPayment,
+        onRequestRide = {
+            showFareControls = false
+            onRequestRide()
+        },
+        onDismissFareControls = { showFareControls = false },
         onUseGpsClick = { onUseGpsClicked() },
         mapPickMode = mapPickMode,
         isConfirmingMapPick = isConfirmingMapPick,
@@ -456,15 +484,17 @@ fun PassengerScreen(
                     }
                     isConfirmingMapPick = false
                     mapPickMode = null
-                    routeModalFocusField = target
-                    routeModalDestinationChosen = (target == "TO")
-                    showRouteModal = true
+                    if (target == "TO") {
+                        showFareControls = true
+                    }
+                    returnToRouteModalAfterMapPick = false
                 }
             }
         },
         onCancelMapPick = {
             mapPickMode = null
-            showRouteModal = true
+            showRouteModal = returnToRouteModalAfterMapPick
+            returnToRouteModalAfterMapPick = false
         },
         activeRideContent = if (activeRide != null) {
             {
@@ -551,9 +581,14 @@ fun PassengerScreen(
             onSetDropoff = onSetDropoff,
             onSwapLocations = onSwapLocations,
             onSetCityRoute = onSetCityRoute,
+            onDestinationConfirmed = {
+                showFareControls = true
+                showRouteModal = false
+            },
             onSelectOnMap = { targetField ->
                 showRouteModal = false
                 mapPickMode = targetField
+                returnToRouteModalAfterMapPick = true
             },
             onAdjustFare = onAdjustFare,
             onSetFare = onSetFare,
