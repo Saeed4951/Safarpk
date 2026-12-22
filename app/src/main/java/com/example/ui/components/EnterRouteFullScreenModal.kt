@@ -100,6 +100,7 @@ import com.example.ui.theme.SafarAmber
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
 import com.example.ui.theme.SafarLime
+import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import kotlinx.coroutines.delay
 
