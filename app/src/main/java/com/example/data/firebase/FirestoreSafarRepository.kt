@@ -410,7 +410,14 @@ class FirestoreSafarRepository(
             else DriverPrivateInfo(
                 phone = snap.getString("phone").orEmpty(),
                 cnicNumber = snap.getString("cnicNumber").orEmpty(),
-                licenseNumber = snap.getString("licenseNumber").orEmpty()
+                licenseNumber = snap.getString("licenseNumber").orEmpty(),
+                verificationDocuments = DriverVerificationDocuments(
+                    selfieBase64 = snap.getString("selfieBase64").orEmpty(),
+                    cnicFrontBase64 = snap.getString("cnicFrontBase64").orEmpty(),
+                    cnicBackBase64 = snap.getString("cnicBackBase64").orEmpty(),
+                    drivingLicenseBase64 = snap.getString("drivingLicenseBase64").orEmpty(),
+                    vehiclePhotoBase64 = snap.getString("vehiclePhotoBase64").orEmpty()
+                )
             ).also {
                 if (it.phone.isNotBlank()) driverPhoneCache[docId] = it.phone
             }
@@ -507,8 +514,8 @@ class FirestoreSafarRepository(
                 "distanceKm" to distanceKm.coerceIn(0.0, 3000.0),
                 "cityToCity" to isCityToCity,
                 "vehicleCategory" to category.id,
-                "offeredFarePkr" to offeredFarePkr.coerceIn(20, 500000).toLong(),
-                "recommendedFarePkr" to recommendedFarePkr.coerceIn(20, 500000).toLong(),
+                "offeredFarePkr" to offeredFarePkr.coerceIn(category.minimumFarePkr(isCityToCity), 500000).toLong(),
+                "recommendedFarePkr" to recommendedFarePkr.coerceIn(category.minimumFarePkr(isCityToCity), 500000).toLong(),
                 "status" to RideStatus.OPEN.name,
                 "commissionPkr" to 0L,
                 "paymentMethod" to paymentMethod.takeIf { it in listOf("CASH", "EASYPAISA", "JAZZCASH") }.orEmpty().ifBlank { "CASH" },
@@ -586,7 +593,10 @@ class FirestoreSafarRepository(
                 path = "bids/${existing.id}"
                 db.document(path).update(
                     mapOf(
-                        "offeredFarePkr" to offeredFarePkr.coerceIn(20, 500000).toLong(),
+                        "offeredFarePkr" to offeredFarePkr.coerceIn(
+                            VehicleCategory.fromId(ride.vehicleCategory).minimumFarePkr(ride.isCityToCity),
+                            500000
+                        ).toLong(),
                         "etaMinutes" to etaMinutes.coerceIn(1, 180).toLong(),
                         "status" to BidStatus.PENDING.name,
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -609,7 +619,10 @@ class FirestoreSafarRepository(
                         "driverRating" to driver.rating.toDouble().coerceIn(0.0, 5.0),
                         "driverTrips" to driver.tripsCount.coerceAtLeast(0).toLong(),
                         "avatarKey" to driver.avatarKey.take(40),
-                        "offeredFarePkr" to offeredFarePkr.coerceIn(20, 500000).toLong(),
+                        "offeredFarePkr" to offeredFarePkr.coerceIn(
+                            VehicleCategory.fromId(ride.vehicleCategory).minimumFarePkr(ride.isCityToCity),
+                            500000
+                        ).toLong(),
                         "etaMinutes" to etaMinutes.coerceIn(1, 180).toLong(),
                         "status" to BidStatus.PENDING.name,
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -695,14 +708,19 @@ class FirestoreSafarRepository(
         return try {
             val uid = requireUserId()
             val rideMeta = rideMetaByDoc[bidMeta.rideId]
+                ?: return Result.failure(IllegalStateException("Ride metadata missing"))
             val drvMeta = driverMetaByDoc[bidMeta.driverId]
+            val acceptedFare = bid.offeredFarePkr.coerceIn(
+                VehicleCategory.fromId(rideMeta.vehicleCategory).minimumFarePkr(rideMeta.cityToCity),
+                500000
+            )
             val isFreeTrialRide = drvMeta != null && DriverCommissionRules.isFreeRide(
-                isCityToCity = rideMeta?.cityToCity ?: false,
+                isCityToCity = rideMeta.cityToCity,
                 freeIntracityLeft = (drvMeta.freeIntracityLeft).toInt(),
                 freeCityToCityLeft = (drvMeta.freeCityToCityLeft).toInt()
             )
             val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
-            val commission = ((bid.offeredFarePkr * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
+            val commission = ((acceptedFare * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val drvPhone = resolveDriverPhone(bidMeta.driverId, uid)
 
             // Mark chosen bid accepted and decline competing bids
@@ -728,7 +746,7 @@ class FirestoreSafarRepository(
                 "acceptedDriverRating" to bid.driverRating.toDouble().coerceIn(0.0, 5.0),
                 "acceptedDriverAvatar" to bid.avatarKey.take(40),
                 "acceptedDriverPhone" to drvPhone?.take(24),
-                "acceptedFarePkr" to bid.offeredFarePkr.coerceIn(20, 500000).toLong(),
+                "acceptedFarePkr" to acceptedFare.toLong(),
                 "commissionPkr" to commission,
                 "startPin" to DriverCommissionRules.generateTripStartPin(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -799,7 +817,11 @@ class FirestoreSafarRepository(
                 freeCityToCityLeft = driver.freeCityToCityLeft
             )
             val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
-            val commission = ((ride.offeredFarePkr * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
+            val acceptedFare = ride.offeredFarePkr.coerceIn(
+                VehicleCategory.fromId(ride.vehicleCategory).minimumFarePkr(ride.isCityToCity),
+                500000
+            )
+            val commission = ((acceptedFare * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val phone = resolveDriverPhone(driverDocId, uid) ?: driver.phone.takeIf { it.isNotBlank() }
 
             val bidRef = db.collection("bids").document()
@@ -817,7 +839,7 @@ class FirestoreSafarRepository(
                     "driverRating" to driver.rating.toDouble().coerceIn(0.0, 5.0),
                     "driverTrips" to driver.tripsCount.coerceAtLeast(0).toLong(),
                     "avatarKey" to driver.avatarKey.take(40),
-                    "offeredFarePkr" to ride.offeredFarePkr.coerceIn(20, 500000).toLong(),
+                    "offeredFarePkr" to acceptedFare.toLong(),
                     "etaMinutes" to 3L,
                     "status" to BidStatus.ACCEPTED.name,
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -836,7 +858,7 @@ class FirestoreSafarRepository(
                 "acceptedDriverRating" to driver.rating.toDouble().coerceIn(0.0, 5.0),
                 "acceptedDriverAvatar" to driver.avatarKey.take(40),
                 "acceptedDriverPhone" to phone?.take(24),
-                "acceptedFarePkr" to ride.offeredFarePkr.coerceIn(20, 500000).toLong(),
+                "acceptedFarePkr" to acceptedFare.toLong(),
                 "commissionPkr" to commission,
                 "startPin" to DriverCommissionRules.generateTripStartPin(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -863,7 +885,10 @@ class FirestoreSafarRepository(
         return try {
             val uid = requireUserId()
             if (newStatus == RideStatus.COMPLETED) {
-                val finalFare = (ride.acceptedFarePkr ?: ride.offeredFarePkr).coerceIn(20L, 500000L)
+                val minimumFare = VehicleCategory.fromId(ride.vehicleCategory)
+                    .minimumFarePkr(ride.cityToCity)
+                val finalFare = (ride.acceptedFarePkr ?: ride.offeredFarePkr)
+                    .coerceIn(minimumFare.toLong(), 500000L)
                 val drvDocId = ride.acceptedDriverId
                 val drvMeta = drvDocId?.let { driverMetaByDoc[it] }
                 val freeIntra = (drvMeta?.freeIntracityLeft ?: 0L).toInt().coerceIn(0, PeshawarData.FREE_INTRACITY_TRIAL_RIDES)
@@ -1209,6 +1234,7 @@ class FirestoreSafarRepository(
         plate: String,
         cnicNumber: String = "",
         licenseNumber: String = "",
+        verificationDocuments: DriverVerificationDocuments = DriverVerificationDocuments(),
         autoApproveForAdmin: Boolean = false,
         city: String = "Peshawar"
     ): Result<Unit> {
@@ -1222,6 +1248,9 @@ class FirestoreSafarRepository(
             val cleanCnic = cnicNumber.trim().take(30)
             val cleanLicense = licenseNumber.trim().take(30)
             val cleanCity = city.trim().ifBlank { "Peshawar" }.take(60)
+            if (!autoApproveForAdmin && !verificationDocuments.isComplete) {
+                return Result.failure(IllegalArgumentException("All driver verification photos are required"))
+            }
             docRef.set(
                 mapOf(
                     "ownerUid" to uid,
@@ -1250,6 +1279,11 @@ class FirestoreSafarRepository(
                 "phone" to cleanPhone,
                 "cnicNumber" to cleanCnic.takeIf { it.isNotEmpty() },
                 "licenseNumber" to cleanLicense.takeIf { it.isNotEmpty() },
+                "selfieBase64" to verificationDocuments.selfieBase64.takeIf { it.isNotBlank() },
+                "cnicFrontBase64" to verificationDocuments.cnicFrontBase64.takeIf { it.isNotBlank() },
+                "cnicBackBase64" to verificationDocuments.cnicBackBase64.takeIf { it.isNotBlank() },
+                "drivingLicenseBase64" to verificationDocuments.drivingLicenseBase64.takeIf { it.isNotBlank() },
+                "vehiclePhotoBase64" to verificationDocuments.vehiclePhotoBase64.takeIf { it.isNotBlank() },
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }

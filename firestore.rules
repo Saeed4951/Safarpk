@@ -57,6 +57,14 @@ service cloud.firestore {
       return method in ['CASH', 'EASYPAISA', 'JAZZCASH'];
     }
 
+    function minimumRideFare(data) {
+      return (data.cityToCity || data.vehicleCategory == 'CITY_TO_CITY') ? 500 :
+        data.vehicleCategory in ['MOTO', 'BIKE'] ? 60 :
+        data.vehicleCategory in ['RICKSHAW', 'AUTO', 'AUTO_RICKSHAW'] ? 120 :
+        data.vehicleCategory in ['AC_RIDE', 'COMFORT', 'COMFORT_AC', 'COMFORT_AC_CAR', 'PREMIUM_COMFORT'] ? 280 :
+        200;
+    }
+
     // --- VALIDATION BLUEPRINTS ---
     function isValidUserProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -105,6 +113,11 @@ service cloud.firestore {
         data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 24 &&
         (!('cnicNumber' in data) || (data.cnicNumber is string && data.cnicNumber.size() <= 30)) &&
         (!('licenseNumber' in data) || (data.licenseNumber is string && data.licenseNumber.size() <= 30)) &&
+        (!('selfieBase64' in data) || (data.selfieBase64 is string && data.selfieBase64.size() <= 125000)) &&
+        (!('cnicFrontBase64' in data) || (data.cnicFrontBase64 is string && data.cnicFrontBase64.size() <= 125000)) &&
+        (!('cnicBackBase64' in data) || (data.cnicBackBase64 is string && data.cnicBackBase64.size() <= 125000)) &&
+        (!('drivingLicenseBase64' in data) || (data.drivingLicenseBase64 is string && data.drivingLicenseBase64.size() <= 125000)) &&
+        (!('vehiclePhotoBase64' in data) || (data.vehiclePhotoBase64 is string && data.vehiclePhotoBase64.size() <= 125000)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -147,7 +160,7 @@ service cloud.firestore {
         (!('acceptedDriverRating' in data) || ((data.acceptedDriverRating is int || data.acceptedDriverRating is float) && data.acceptedDriverRating >= 0 && data.acceptedDriverRating <= 5)) &&
         (!('acceptedDriverAvatar' in data) || (data.acceptedDriverAvatar is string && data.acceptedDriverAvatar.size() <= 40)) &&
         (!('acceptedDriverPhone' in data) || (data.acceptedDriverPhone is string && data.acceptedDriverPhone.size() <= 24)) &&
-        (!('acceptedFarePkr' in data) || (data.acceptedFarePkr is int && data.acceptedFarePkr >= 20 && data.acceptedFarePkr <= 500000)) &&
+        (!('acceptedFarePkr' in data) || (data.acceptedFarePkr is int && data.acceptedFarePkr >= minimumRideFare(data) && data.acceptedFarePkr <= 500000)) &&
         data.commissionPkr is int && data.commissionPkr >= 0 && data.commissionPkr <= 250000 &&
         isValidPaymentMethod(data.paymentMethod) &&
         data.note is string && data.note.size() <= 400 &&
@@ -333,7 +346,7 @@ service cloud.firestore {
           isValidId(docId) &&
           incoming().ownerUid == request.auth.uid &&
           incoming().keys().hasAll(['ownerUid', 'phone', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['ownerUid', 'phone', 'cnicNumber', 'licenseNumber', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['ownerUid', 'phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'createdAt', 'updatedAt']) &&
           isValidDriverContact(incoming()) &&
           exists(/databases/$(database)/documents/drivers/$(driverId));
 
@@ -344,7 +357,7 @@ service cloud.firestore {
           incoming().ownerUid == existing().ownerUid &&
           incoming().createdAt == existing().createdAt &&
           (existing().ownerUid == request.auth.uid || isAdmin()) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'cnicNumber', 'licenseNumber', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidId(driverId) && isValidId(docId) && (
           existing().ownerUid == request.auth.uid || isAdmin()
@@ -402,6 +415,8 @@ service cloud.firestore {
         isValidId(rideId) &&
         incoming().passengerUid == request.auth.uid &&
         incoming().status == 'OPEN' &&
+        incoming().offeredFarePkr >= minimumRideFare(incoming()) &&
+        incoming().recommendedFarePkr >= minimumRideFare(incoming()) &&
         incoming().keys().hasAll([
           'passengerUid', 'passengerName', 'pickupArea', 'dropoffArea',
           'pickupAreaUr', 'dropoffAreaUr', 'distanceKm', 'cityToCity',
@@ -444,11 +459,16 @@ service cloud.firestore {
                 'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',
                 'acceptedDriverRating', 'acceptedDriverAvatar', 'acceptedDriverPhone',
                 'acceptedFarePkr', 'commissionPkr', 'note', 'passengerRating', 'startPin', 'updatedAt'
-              ])) ||
+              ]) &&
+              (incoming().status != 'ACCEPTED' ||
+                ('acceptedFarePkr' in incoming() &&
+                  incoming().acceptedFarePkr >= minimumRideFare(incoming())))) ||
             // Action 3: Driver directly accepts an OPEN ride
             (existing().status == 'OPEN' &&
               incoming().status == 'ACCEPTED' &&
               incoming().acceptedDriverUid == request.auth.uid &&
+              'acceptedFarePkr' in incoming() &&
+              incoming().acceptedFarePkr >= minimumRideFare(incoming()) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'status', 'acceptedDriverUid', 'acceptedDriverId', 'acceptedDriverName',
                 'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',

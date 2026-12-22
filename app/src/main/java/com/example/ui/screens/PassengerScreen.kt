@@ -1527,7 +1527,7 @@ private fun FareBiddingCard(
             Spacer(Modifier.height(10.dp))
 
             // Quick Saver / Fair / Fast Pickup Fare Presets
-            val lowFare = (draft.recommendedFarePkr - step * 2).coerceAtLeast(if (draft.isCityToCity) 800 else 50)
+            val lowFare = (draft.recommendedFarePkr - step * 2).coerceAtLeast(draft.minFarePkr)
             val fairFare = draft.recommendedFarePkr
             val fastFare = draft.recommendedFarePkr + step * 2
             Row(
@@ -2207,6 +2207,7 @@ private fun ActiveRideTrackingCard(
     onComplete: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val quickChatLabel = if (strings.isUrdu) "فوری چیٹ" else "Quick Chat"
     val statusText = when (ride.status) {
         RideStatus.ARRIVED.name -> strings.driverArrived
         RideStatus.IN_PROGRESS.name -> strings.rideInProgress
@@ -2484,7 +2485,7 @@ private fun ActiveRideTrackingCard(
                     Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = if (messageCount > 0) "${strings.messageDriver} ($messageCount)" else strings.messageDriver,
+                        text = if (messageCount > 0) "$quickChatLabel ($messageCount)" else quickChatLabel,
                         fontSize = 12.sp
                     )
                 }

@@ -32,7 +32,7 @@ data class UserProfileDoc(
 @IgnoreExtraProperties
 data class AppConfigDoc(
     @DocumentId val id: String = "",
-    val commissionPercent: Long = 8L,
+    val commissionPercent: Long = 10L,
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -111,8 +111,26 @@ data class WalletTopUpRequest(
 data class DriverPrivateInfo(
     val phone: String = "",
     val cnicNumber: String = "",
-    val licenseNumber: String = ""
+    val licenseNumber: String = "",
+    val verificationDocuments: DriverVerificationDocuments = DriverVerificationDocuments()
 )
+
+data class DriverVerificationDocuments(
+    val selfieBase64: String = "",
+    val cnicFrontBase64: String = "",
+    val cnicBackBase64: String = "",
+    val drivingLicenseBase64: String = "",
+    val vehiclePhotoBase64: String = ""
+) {
+    val isComplete: Boolean
+        get() = listOf(
+            selfieBase64,
+            cnicFrontBase64,
+            cnicBackBase64,
+            drivingLicenseBase64,
+            vehiclePhotoBase64
+        ).all { it.isNotBlank() && it.length <= 125_000 }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -210,7 +228,7 @@ fun Timestamp?.toEpochMillis(): Long = this?.toDate()?.time ?: System.currentTim
 fun toAppConfigEntity(user: UserProfileDoc?, globalConfig: AppConfigDoc?): AppConfigEntity =
     AppConfigEntity(
         id = 1,
-        commissionPercent = (globalConfig?.commissionPercent ?: 8L).toInt().coerceIn(1, 35),
+        commissionPercent = (globalConfig?.commissionPercent ?: 10L).toInt().coerceIn(1, 35),
         activeLanguage = user?.activeLanguage?.takeIf { it == "ur" || it == "en" } ?: "en",
         isDarkMode = user?.darkMode ?: false
     )

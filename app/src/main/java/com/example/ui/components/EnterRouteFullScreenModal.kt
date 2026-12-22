@@ -493,6 +493,25 @@ fun EnterRouteFullScreenModal(
                         }
                     }
 
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (strings.isUrdu) {
+                                "${draft.selectedCategory.nameUr} کم از کم کرایہ: ${strings.pkrPrefix} ${draft.minFarePkr}"
+                            } else {
+                                "${draft.selectedCategory.nameEn} minimum fare: ${strings.pkrPrefix} ${draft.minFarePkr}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("route_modal_minimum_fare")
+                        )
+                    }
+
                     if (isSearchingOsm) {
                         LinearProgressIndicator(
                             modifier = Modifier

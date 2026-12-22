@@ -80,6 +80,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.db.DriverEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.firebase.DriverPrivateInfo
+import com.example.data.firebase.DriverVerificationDocuments
 import com.example.data.firebase.UserProfileDoc
 import com.example.data.firebase.WalletTopUpRequest
 import com.example.localization.AppStrings
@@ -115,7 +116,7 @@ fun AdminScreen(
     onToggleBlockUser: (UserProfileDoc) -> Unit = {},
     onReviewTopUp: (WalletTopUpRequest, Boolean) -> Unit,
     onLoadDriverPrivateInfo: suspend (Long) -> DriverPrivateInfo?,
-    onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String) -> Unit,
+    onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String, documents: DriverVerificationDocuments) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -1246,7 +1247,8 @@ fun AdminScreen(
                                 plate,
                                 cnic,
                                 license,
-                                selectedCity
+                                selectedCity,
+                                DriverVerificationDocuments()
                             )
                             showAddDriverSheet = false
                         }
@@ -1416,6 +1418,62 @@ private fun DriverAdminCard(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val documents = info.verificationDocuments
+                val documentStatus = listOf(
+                    (if (strings.isUrdu) "سیلفی" else "Selfie") to documents.selfieBase64,
+                    (if (strings.isUrdu) "CNIC سامنے" else "CNIC front") to documents.cnicFrontBase64,
+                    (if (strings.isUrdu) "CNIC پیچھے" else "CNIC back") to documents.cnicBackBase64,
+                    (if (strings.isUrdu) "لائسنس" else "License") to documents.drivingLicenseBase64,
+                    (if (strings.isUrdu) "گاڑی" else "Vehicle") to documents.vehiclePhotoBase64
+                ).joinToString(" • ") { (label, image) ->
+                    "$label ${if (image.isNotBlank()) "✓" else "—"}"
+                }
+                Text(
+                    text = if (strings.isUrdu) "تصدیقی تصاویر: $documentStatus" else "Verification photos: $documentStatus",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val verificationPhotos = listOf(
+                    (if (strings.isUrdu) "سیلفی" else "Selfie") to documents.selfieBase64,
+                    (if (strings.isUrdu) "CNIC سامنے" else "CNIC front") to documents.cnicFrontBase64,
+                    (if (strings.isUrdu) "CNIC پیچھے" else "CNIC back") to documents.cnicBackBase64,
+                    (if (strings.isUrdu) "لائسنس" else "License") to documents.drivingLicenseBase64,
+                    (if (strings.isUrdu) "گاڑی" else "Vehicle") to documents.vehiclePhotoBase64
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    verificationPhotos.forEach { (label, encodedImage) ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            val preview = remember(encodedImage) { decodeProofBase64(encodedImage) }
+                            if (preview != null) {
+                                Image(
+                                    bitmap = preview,
+                                    contentDescription = label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(8.dp))
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(
+                                        text = if (strings.isUrdu) "غائب" else "Missing",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(88.dp).padding(8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 OutlinedButton(
                     onClick = {

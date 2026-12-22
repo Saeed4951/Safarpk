@@ -9,6 +9,7 @@ import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.db.WalletTransactionEntity
 import com.example.data.firebase.DriverPrivateInfo
+import com.example.data.firebase.DriverVerificationDocuments
 import com.example.data.firebase.FirestoreSafarRepository
 import com.example.data.firebase.UserProfileDoc
 import com.example.data.firebase.WalletTopUpRequest
@@ -58,10 +59,10 @@ data class BookingDraft(
         else liveRoute?.distanceKm ?: PeshawarData.distanceBetween(pickup, dropoff)
 
     val recommendedFarePkr: Int
-        get() = selectedCategory.estimateFare(distanceKm)
+        get() = maxOf(selectedCategory.estimateFare(distanceKm), minFarePkr)
 
     val minFarePkr: Int
-        get() = if (isCityToCity) 500 else 50
+        get() = selectedCategory.minimumFarePkr(isCityToCity)
 
     val effectiveDiscountPkr: Int
         get() = when (promoCode.uppercase()) {
@@ -603,14 +604,12 @@ class SafarViewModel(
 
     fun adjustOfferedFare(delta: Int) {
         _draft.update { current ->
-            val min = if (current.isCityToCity) 800 else 50
-            current.copy(offeredFarePkr = (current.offeredFarePkr + delta).coerceAtLeast(min))
+            current.copy(offeredFarePkr = (current.offeredFarePkr + delta).coerceAtLeast(current.minFarePkr))
         }
     }
 
     fun setOfferedFare(amount: Int) {
-        val min = if (_draft.value.isCityToCity) 500 else 40
-        _draft.update { it.copy(offeredFarePkr = amount.coerceAtLeast(min)) }
+        _draft.update { it.copy(offeredFarePkr = amount.coerceAtLeast(it.minFarePkr)) }
     }
 
     fun setPaymentMethod(method: PaymentMethod) {
@@ -635,7 +634,7 @@ class SafarViewModel(
                     isCityToCity = true,
                     cityRoute = matchedRoute,
                     selectedCategory = category,
-                    offeredFarePkr = ride.offeredFarePkr,
+                    offeredFarePkr = maxOf(ride.offeredFarePkr, category.minimumFarePkr(isCityToCity = true)),
                     paymentMethod = payment,
                     promoCode = "",
                     discountPkr = 0
@@ -652,7 +651,7 @@ class SafarViewModel(
                     pickup = matchedPickup,
                     dropoff = matchedDropoff,
                     selectedCategory = category,
-                    offeredFarePkr = ride.offeredFarePkr,
+                    offeredFarePkr = maxOf(ride.offeredFarePkr, category.minimumFarePkr(isCityToCity = false)),
                     paymentMethod = payment,
                     promoCode = "",
                     discountPkr = 0
@@ -889,6 +888,10 @@ class SafarViewModel(
 
     fun driverAcceptOfferedFare(ride: RideRequestEntity, driver: DriverEntity) {
         val isUr = config.value.activeLanguage == "ur"
+        if (!driver.isApproved || driver.isBlocked) {
+            showToast(if (isUr) "ایڈمن کی منظوری باقی ہے" else "Pending Admin Approval")
+            return
+        }
         val canAccept = com.example.model.DriverCommissionRules.canAcceptRide(
             isCityToCity = ride.isCityToCity,
             walletBalancePkr = driver.walletBalancePkr,
@@ -916,6 +919,10 @@ class SafarViewModel(
 
     fun driverSendCounterOffer(ride: RideRequestEntity, driver: DriverEntity, farePkr: Int) {
         val isUr = config.value.activeLanguage == "ur"
+        if (!driver.isApproved || driver.isBlocked) {
+            showToast(if (isUr) "ایڈمن کی منظوری باقی ہے" else "Pending Admin Approval")
+            return
+        }
         val canBid = com.example.model.DriverCommissionRules.canAcceptRide(
             isCityToCity = ride.isCityToCity,
             walletBalancePkr = driver.walletBalancePkr,
@@ -1075,6 +1082,7 @@ class SafarViewModel(
         plate: String,
         cnicNumber: String = "",
         licenseNumber: String = "",
+        verificationDocuments: DriverVerificationDocuments = DriverVerificationDocuments(),
         autoApproveIfAdmin: Boolean = false,
         city: String = "Peshawar"
     ) {
@@ -1090,6 +1098,7 @@ class SafarViewModel(
                 plate = plate,
                 cnicNumber = cnicNumber,
                 licenseNumber = licenseNumber,
+                verificationDocuments = verificationDocuments,
                 autoApproveForAdmin = approveNow,
                 city = city
             )

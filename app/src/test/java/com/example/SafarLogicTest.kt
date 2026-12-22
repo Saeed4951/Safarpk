@@ -2,11 +2,13 @@ package com.example
 
 import com.example.model.PeshawarData
 import com.example.model.VehicleCategory
+import com.example.data.firebase.DriverVerificationDocuments
 import com.example.data.maps.NominatimGeocodingClient
 import com.example.data.maps.OsrmRouteOption
 import com.example.data.maps.OsrmRouteResult
 import com.example.ui.BookingDraft
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.osmdroid.util.GeoPoint
@@ -63,8 +65,46 @@ class SafarLogicTest {
         assertEquals(250, normal.finalOfferPkr)
 
         val low = BookingDraft(isCityToCity = false, offeredFarePkr = 70, promoCode = "PEW50")
-        assertEquals(20, low.effectiveDiscountPkr)
-        assertEquals(50, low.finalOfferPkr)
+        assertEquals(0, low.effectiveDiscountPkr)
+        assertEquals(200, low.finalOfferPkr)
+    }
+
+    @Test
+    fun minimumFare_isEnforcedForEachPrimaryVehicleCategory() {
+        assertEquals(60, VehicleCategory.MOTO.minimumFarePkr())
+        assertEquals(120, VehicleCategory.RICKSHAW.minimumFarePkr())
+        assertEquals(200, VehicleCategory.ECONOMY.minimumFarePkr())
+        assertEquals(280, VehicleCategory.AC_RIDE.minimumFarePkr())
+        assertEquals(500, VehicleCategory.CITY_TO_CITY.minimumFarePkr())
+        assertEquals(280, VehicleCategory.COMFORT.minimumFarePkr())
+        assertEquals(280, VehicleCategory.PREMIUM_COMFORT.minimumFarePkr())
+
+        assertEquals(200, BookingDraft(selectedCategory = VehicleCategory.ECONOMY, offeredFarePkr = 50).finalOfferPkr)
+        assertEquals(280, BookingDraft(selectedCategory = VehicleCategory.AC_RIDE, offeredFarePkr = 50).finalOfferPkr)
+    }
+
+    @Test
+    fun driverVerification_requiresAllPhotoDocumentsWithinFirestoreLimit() {
+        assertFalse(DriverVerificationDocuments().isComplete)
+        assertFalse(DriverVerificationDocuments(selfieBase64 = "photo").isComplete)
+        assertTrue(
+            DriverVerificationDocuments(
+                selfieBase64 = "photo",
+                cnicFrontBase64 = "photo",
+                cnicBackBase64 = "photo",
+                drivingLicenseBase64 = "photo",
+                vehiclePhotoBase64 = "photo"
+            ).isComplete
+        )
+        assertFalse(
+            DriverVerificationDocuments(
+                selfieBase64 = "photo",
+                cnicFrontBase64 = "x".repeat(125_001),
+                cnicBackBase64 = "photo",
+                drivingLicenseBase64 = "photo",
+                vehiclePhotoBase64 = "photo"
+            ).isComplete
+        )
     }
 
     @Test
@@ -173,8 +213,8 @@ class SafarLogicTest {
     fun driverCommissionAndFreeTrialRules_matchLaunchSpec() {
         val rules = com.example.model.DriverCommissionRules
         assertEquals(100, PeshawarData.MIN_DRIVER_WALLET_PKR)
-        assertEquals(8, PeshawarData.INTRACITY_COMMISSION_PERCENT)
-        assertEquals(4, PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT)
+        assertEquals(10, PeshawarData.INTRACITY_COMMISSION_PERCENT)
+        assertEquals(10, PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT)
         assertEquals(10, PeshawarData.FREE_INTRACITY_TRIAL_RIDES)
         assertEquals(3, PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES)
 
@@ -185,17 +225,17 @@ class SafarLogicTest {
         assertEquals(0, rules.calculateCommissionPkr(500, isCityToCity = false, freeIntracityLeft = 1, freeCityToCityLeft = 0))
         assertEquals(0, rules.calculateCommissionPkr(2500, isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 1))
 
-        // After 10 free Inside-City rides: 8% commission, needs Rs 100 wallet for Inside-City
-        assertEquals(8, rules.commissionPercentForRide(isCityToCity = false, freeIntracityLeft = 0, freeCityToCityLeft = 2))
-        assertEquals(40, rules.calculateCommissionPkr(500, isCityToCity = false, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+        // After free trips: 10% commission, needs Rs 100 wallet for Inside-City
+        assertEquals(10, rules.commissionPercentForRide(isCityToCity = false, freeIntracityLeft = 0, freeCityToCityLeft = 2))
+        assertEquals(50, rules.calculateCommissionPkr(500, isCityToCity = false, freeIntracityLeft = 0, freeCityToCityLeft = 2))
         assertTrue(!rules.canAcceptRide(isCityToCity = false, walletBalancePkr = 50, freeIntracityLeft = 0, freeCityToCityLeft = 2))
         // Still allowed to take remaining free City-to-City rides even at Rs 50 wallet
         assertTrue(rules.canAcceptRide(isCityToCity = true, walletBalancePkr = 50, freeIntracityLeft = 0, freeCityToCityLeft = 2))
         assertTrue(rules.canGoOnline(true, false, walletBalancePkr = 50, freeIntracityLeft = 0, freeCityToCityLeft = 2))
 
-        // After 3 free City-to-City rides: 4% commission
-        assertEquals(4, rules.commissionPercentForRide(isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 0))
-        assertEquals(100, rules.calculateCommissionPkr(2500, isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 0))
+        // After free City-to-City rides: 10% commission
+        assertEquals(10, rules.commissionPercentForRide(isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 0))
+        assertEquals(250, rules.calculateCommissionPkr(2500, isCityToCity = true, freeIntracityLeft = 0, freeCityToCityLeft = 0))
 
         // Once ALL free trial rides are exhausted and wallet < Rs 100: blocked from going online
         assertTrue(!rules.canGoOnline(true, false, walletBalancePkr = 99, freeIntracityLeft = 0, freeCityToCityLeft = 0))

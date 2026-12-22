@@ -368,7 +368,8 @@ class SafarRepository(private val dao: SafarDao) {
         val step = if (ride.isCityToCity) 150 else 20
         val deltas = listOf(0, step, step * 2)
         matching.forEachIndexed { idx, driver ->
-            val offer = (ride.offeredFarePkr + deltas.getOrElse(idx) { step }).coerceAtLeast(50)
+            val minFare = VehicleCategory.fromId(ride.vehicleCategory).minimumFarePkr(ride.isCityToCity)
+            val offer = (ride.offeredFarePkr + deltas.getOrElse(idx) { step }).coerceAtLeast(minFare)
             submitDriverBid(
                 ride = ride,
                 driver = driver,

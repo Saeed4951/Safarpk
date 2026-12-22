@@ -46,7 +46,7 @@ enum class VehicleCategory(
         tagEn = "Alto / Cultus",
         tagUr = "آلٹو / کلٹس",
         seats = 4,
-        baseFarePkr = 120,
+        baseFarePkr = 200,
         perKmPkr = 32,
         etaMin = 4
     ),
@@ -57,7 +57,7 @@ enum class VehicleCategory(
         tagEn = "Corolla / City A/C",
         tagUr = "کرولا / سٹی اے سی",
         seats = 4,
-        baseFarePkr = 180,
+        baseFarePkr = 280,
         perKmPkr = 42,
         etaMin = 5
     ),
@@ -80,7 +80,7 @@ enum class VehicleCategory(
         tagEn = "CNG Auto",
         tagUr = "سی این جی آٹو",
         seats = 3,
-        baseFarePkr = 70,
+        baseFarePkr = 120,
         perKmPkr = 24,
         etaMin = 3
     ),
@@ -91,7 +91,7 @@ enum class VehicleCategory(
         tagEn = "Fastest • Lowest Fare",
         tagUr = "تیز اور سستا ترین",
         seats = 1,
-        baseFarePkr = 40,
+        baseFarePkr = 60,
         perKmPkr = 16,
         etaMin = 2
     ),
@@ -103,7 +103,7 @@ enum class VehicleCategory(
         tagEn = "Silver Sedan A/C",
         tagUr = "سلور سیڈان اے سی",
         seats = 4,
-        baseFarePkr = 180,
+        baseFarePkr = 280,
         perKmPkr = 42,
         etaMin = 5
     ),
@@ -123,6 +123,17 @@ enum class VehicleCategory(
         val raw = baseFarePkr + (distanceKm * perKmPkr).toInt()
         val step = if (this == CITY_TO_CITY) 100 else 10
         return ((raw + step / 2) / step) * step
+    }
+
+    fun minimumFarePkr(isCityToCity: Boolean = false): Int = when {
+        isCityToCity || canonicalPrimary() == CITY_TO_CITY -> 500
+        else -> when (canonicalPrimary()) {
+            MOTO -> 60
+            RICKSHAW -> 120
+            ECONOMY -> 200
+            AC_RIDE, COMFORT, PREMIUM_COMFORT -> 280
+            CITY_TO_CITY -> 500
+        }
     }
 
     /**
@@ -876,8 +887,8 @@ object PakistanData {
 object PeshawarData {
     const val MIN_DRIVER_WALLET_PKR = 100
     const val DEFAULT_COMMISSION_PERCENT = 8
-    const val INTRACITY_COMMISSION_PERCENT = 8
-    const val CITY_TO_CITY_COMMISSION_PERCENT = 4
+    const val INTRACITY_COMMISSION_PERCENT = 10
+    const val CITY_TO_CITY_COMMISSION_PERCENT = 10
     const val FREE_INTRACITY_TRIAL_RIDES = 10
     const val FREE_CITY_TO_CITY_TRIAL_RIDES = 3
     val intracityLocations = listOf(

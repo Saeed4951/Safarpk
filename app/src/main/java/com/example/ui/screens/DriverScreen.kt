@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Warning
@@ -65,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -86,6 +88,7 @@ import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
 import com.example.data.db.WalletTransactionEntity
 import com.example.data.firebase.WalletTopUpRequest
+import com.example.data.firebase.DriverVerificationDocuments
 import com.example.localization.AppStrings
 import com.example.model.PeshawarData
 import com.example.model.RideStatus
@@ -99,6 +102,7 @@ import com.example.ui.components.WhatsAppGreen
 import com.example.ui.components.openPhoneDialer
 import com.example.ui.components.BackgroundAndBubbleCard
 import com.example.ui.components.openWhatsAppChat
+import com.example.ui.components.shareLiveTripText
 import com.example.ui.util.NetworkConnectionState
 import com.example.ui.util.RideAlertHelper
 import com.example.ui.theme.SafarAmber
@@ -140,7 +144,7 @@ fun DriverScreen(
     onAdvanceRide: (Long, RideStatus) -> Unit,
     onRatePassenger: (Long, Int) -> Unit = { _, _ -> },
     onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
-    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String) -> Unit,
+    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String, documents: DriverVerificationDocuments) -> Unit,
     onSendMessage: (Long, DriverEntity, String) -> Unit,
     onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
@@ -183,6 +187,7 @@ fun DriverScreen(
 
     // Sound + top banner + system alert when a NEW matching OPEN ride arrives in driver's city (or intercity)
     val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
+    var initializedRideSnapshot by remember(activeDriver.id) { mutableStateOf(false) }
     val matchingOpenRideIds = remember(openRides, activeDriver.vehicleCategory, activeDriver.city) {
         val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
         openRides.filter {
@@ -191,17 +196,18 @@ fun DriverScreen(
         }.map { it.id }
     }
     LaunchedEffect(matchingOpenRideIds, canReceiveRides, activeDriver.isOnline) {
-        if (seenRideIds.isEmpty() && matchingOpenRideIds.isNotEmpty()) {
+        if (!initializedRideSnapshot) {
             seenRideIds.addAll(matchingOpenRideIds)
+            initializedRideSnapshot = true
             return@LaunchedEffect
         }
         val brandNew = matchingOpenRideIds.filter { it !in seenRideIds }
         if (brandNew.isNotEmpty()) {
             seenRideIds.addAll(brandNew)
             if (activeDriver.isOnline && canReceiveRides) {
-                RideAlertHelper.playNewRideAlert(context)
                 val latestRide = openRides.firstOrNull { it.id == brandNew.last() }
-                if (latestRide != null) {
+                if (latestRide != null && latestRide.createdAt >= System.currentTimeMillis() - 120_000L) {
+                    RideAlertHelper.playNewRideAlert(context)
                     val title = if (strings.isUrdu) "نئی رائیڈ درخواست! (${latestRide.city})" else "New Ride Request! (${latestRide.city})"
                     val body = if (strings.isUrdu) {
                         "${latestRide.pickupAreaUr} ← ${latestRide.dropoffAreaUr} • Rs ${latestRide.offeredFarePkr}"
@@ -596,7 +602,7 @@ fun DriverScreen(
                         } else if (!activeDriver.isApproved) {
                             Spacer(Modifier.height(10.dp))
                             AlertBanner(
-                                text = strings.driverPendingAlert,
+                                text = if (strings.isUrdu) "ایڈمن منظوری کے منتظر" else "Pending Admin Approval",
                                 icon = Icons.Rounded.Warning,
                                 containerColor = SafarAmber.copy(alpha = 0.18f),
                                 contentColor = Color(0xFF92400E)
@@ -827,7 +833,10 @@ fun DriverScreen(
                 }
 
                 // Quick bump chips
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf(step, step * 2, step * 3).forEach { bump ->
                         OutlinedButton(
                             onClick = { counterAmount = ride.offeredFarePkr + bump },
@@ -876,8 +885,8 @@ fun DriverScreen(
                 strings = strings,
                 defaultName = defaultUserName,
                 defaultPhone = defaultUserPhone,
-                onSubmit = { name, phone, cat, model, year, plate, cnic, license, city ->
-                    onRegisterDriver(name, phone, cat, model, year, plate, cnic, license, city)
+                onSubmit = { name, phone, cat, model, year, plate, cnic, license, city, documents ->
+                    onRegisterDriver(name, phone, cat, model, year, plate, cnic, license, city, documents)
                     showRegisterSheet = false
                 },
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1015,6 +1024,7 @@ private fun AssignedTripCard(
     onOpenChat: () -> Unit,
     onAdvance: (RideStatus) -> Unit
 ) {
+    val quickChatLabel = if (strings.isUrdu) "فوری چیٹ" else "Quick Chat"
     val fare = ride.acceptedFarePkr ?: ride.offeredFarePkr
     val isFreeTrialRide = com.example.model.DriverCommissionRules.isFreeRide(
         isCityToCity = ride.isCityToCity,
@@ -1030,6 +1040,23 @@ private fun AssignedTripCard(
     var showPinDialog by remember(ride.id) { mutableStateOf(false) }
     var pinInput by remember(ride.id) { mutableStateOf("") }
     var pinError by remember(ride.id) { mutableStateOf(false) }
+    var arrivedAtMillis by rememberSaveable(ride.id) { mutableStateOf(0L) }
+    var freeWaitSeconds by remember(ride.id) { mutableIntStateOf(300) }
+    var tripShareHint by remember(ride.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ride.id, ride.status) {
+        if (ride.status != RideStatus.ARRIVED.name) {
+            arrivedAtMillis = 0L
+            freeWaitSeconds = 300
+            return@LaunchedEffect
+        }
+        if (arrivedAtMillis == 0L) arrivedAtMillis = System.currentTimeMillis()
+        while (true) {
+            freeWaitSeconds = (300 - ((System.currentTimeMillis() - arrivedAtMillis) / 1000L).toInt())
+                .coerceAtLeast(0)
+            delay(1000L)
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1064,6 +1091,30 @@ private fun AssignedTripCard(
                 else "${ride.pickupArea} → ${ride.dropoffArea}",
                 fontWeight = FontWeight.Bold
             )
+            if (ride.status == RideStatus.ARRIVED.name) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (freeWaitSeconds > 0) SafarLime.copy(alpha = 0.24f) else SafarAmber.copy(alpha = 0.2f),
+                    modifier = Modifier.fillMaxWidth().testTag("driver_free_wait_timer")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isUrdu) "پک اپ پر ۵ منٹ انتظار مفت" else "5-minute free pickup wait",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        val waitText = if (freeWaitSeconds > 0) {
+                            "${freeWaitSeconds / 60}:${(freeWaitSeconds % 60).toString().padStart(2, '0')}"
+                        } else {
+                            if (strings.isUrdu) "مفت انتظار کا وقت مکمل" else "Free wait time ended"
+                        }
+                        Text(waitText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    }
+                }
+            }
             Text(
                 text = if (commPct == 0) {
                     if (strings.isUrdu) "${strings.passengerLabel}: ${ride.passengerName} • مفت ٹرائل (0% کمیشن)"
@@ -1123,7 +1174,7 @@ private fun AssignedTripCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Call,
-                            contentDescription = strings.callDriver,
+                            contentDescription = if (strings.isUrdu) "مسافر کو کال کریں" else "Call Passenger",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1156,26 +1207,56 @@ private fun AssignedTripCard(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedButton(
                     onClick = onOpenChat,
-                    modifier = Modifier.testTag("open_driver_chat"),
+                    modifier = Modifier.weight(1f).testTag("open_driver_chat"),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (messageCount > 0) "${strings.chatTitle.substringBefore(" ")} ($messageCount)" else strings.messageDriver, fontSize = 12.sp)
+                    Text(if (messageCount > 0) "$quickChatLabel ($messageCount)" else quickChatLabel, fontSize = 12.sp)
                 }
                 OutlinedButton(
-                    onClick = { showDriverSos = true },
-                    modifier = Modifier.testTag("driver_sos_button"),
+                    onClick = {
+                        val tripDetails = buildString {
+                            appendLine("SafarPK Live Trip")
+                            appendLine("Passenger: ${ride.passengerName}")
+                            appendLine("Route: ${ride.pickupArea} → ${ride.dropoffArea}")
+                            append("Fare: ${strings.pkrPrefix} $fare")
+                        }
+                        if (!shareLiveTripText(context, "SafarPK Live Trip", tripDetails)) {
+                            clipboard.setText(AnnotatedString(tripDetails))
+                            tripShareHint = strings.tripSharedMsg
+                        }
+                    },
+                    modifier = Modifier.weight(1f).testTag("driver_share_ride_button"),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(if (strings.isUrdu) "سفر شیئر" else "Share Ride", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = { showDriverSos = true },
+                    modifier = Modifier.weight(0.8f).testTag("driver_sos_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarRed, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
                     Icon(Icons.Rounded.Shield, contentDescription = strings.safetySosBtn, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text(strings.safetySosBtn, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("SOS", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 }
+            }
+            tripShareHint?.let { hint ->
+                Text(hint, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (ride.status) {
                     RideStatus.ACCEPTED.name -> Button(
                         onClick = { onAdvance(RideStatus.ARRIVED) },
@@ -1374,15 +1455,6 @@ private fun IncomingRideRequestCard(
     val comm = ((ride.offeredFarePkr * commPct) / 100.0).toInt()
     val category = VehicleCategory.fromId(ride.vehicleCategory)
 
-    // 15-second quick bid countdown timer per incoming request
-    var secondsLeft by remember(ride.id) { mutableIntStateOf(15) }
-    LaunchedEffect(ride.id) {
-        while (secondsLeft > 0) {
-            delay(1000L)
-            secondsLeft -= 1
-        }
-    }
-
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -1394,28 +1466,13 @@ private fun IncomingRideRequestCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (secondsLeft > 0) SafarLime.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant
-                ) {
+                Surface(shape = RoundedCornerShape(50), color = SafarLime.copy(alpha = 0.35f)) {
                     Text(
-                        text = if (secondsLeft > 0) {
-                            if (strings.isUrdu) "فوری آفر: ${secondsLeft}s" else "Quick Bid: ${secondsLeft}s"
-                        } else {
-                            if (strings.isUrdu) "آپ ابھی بھی آفر بھیج سکتے ہیں" else "Offer window refreshed"
-                        },
-                        color = if (secondsLeft > 0) SafarLimeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = if (strings.isUrdu) "لائیو درخواست" else "Live request",
+                        color = SafarLimeInk,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                if (secondsLeft > 0) {
-                    LinearProgressIndicator(
-                        progress = { secondsLeft / 15f },
-                        color = if (secondsLeft <= 5) SafarRed else SafarEmeraldVibrant,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.width(72.dp).height(5.dp).clip(RoundedCornerShape(50))
                     )
                 }
             }

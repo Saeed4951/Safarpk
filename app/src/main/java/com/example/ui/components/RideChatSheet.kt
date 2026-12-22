@@ -79,12 +79,10 @@ fun RideChatBottomSheet(
         }
     }
 
-    val quickReplies = if (currentRole == "PASSENGER") {
-        if (strings.isUrdu) listOf("میں باہر کھڑا ہوں", "5 منٹ انتظار کریں", "مجھے کال کریں")
-        else listOf("I am outside", "Wait 5 mins please", "Please call me")
+    val quickReplies = if (strings.isUrdu) {
+        listOf("میں گیٹ پر باہر ہوں", "۲ منٹ میں پہنچ رہا ہوں", "براہِ کرم صحیح نشانِ راہ بتائیں")
     } else {
-        if (strings.isUrdu) listOf("میں راستے میں ہوں", "2 منٹ میں پہنچ رہا ہوں", "گیٹ کے سامنے ہوں")
-        else listOf("On my way", "Arriving in 2 mins", "At the pickup gate")
+        listOf("I am outside at the gate", "Arriving in 2 mins", "Please share exact landmark")
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {

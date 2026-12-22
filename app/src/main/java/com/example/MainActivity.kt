@@ -625,7 +625,7 @@ private fun AuthenticatedSafarApp(
                         onAdvanceRide = viewModel::advanceRide,
                         onRatePassenger = viewModel::rateCompletedRideAsDriver,
                         onSubmitTopUpRequest = viewModel::submitTopUpRequest,
-                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, city ->
+                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, city, documents ->
                             viewModel.registerDriver(
                                 name = name,
                                 phone = phone,
@@ -635,6 +635,7 @@ private fun AuthenticatedSafarApp(
                                 plate = plate,
                                 cnicNumber = cnic,
                                 licenseNumber = license,
+                                verificationDocuments = documents,
                                 autoApproveIfAdmin = false,
                                 city = city
                             )
@@ -659,7 +660,7 @@ private fun AuthenticatedSafarApp(
                         onToggleBlockUser = viewModel::toggleBlockUser,
                         onReviewTopUp = viewModel::reviewTopUpRequest,
                         onLoadDriverPrivateInfo = viewModel::loadDriverPrivateInfo,
-                        onAddDriver = { name, phone, cat, model, year, plate, cnic, license, city ->
+                        onAddDriver = { name, phone, cat, model, year, plate, cnic, license, city, documents ->
                             viewModel.registerDriver(
                                 name = name,
                                 phone = phone,
@@ -669,6 +670,7 @@ private fun AuthenticatedSafarApp(
                                 plate = plate,
                                 cnicNumber = cnic,
                                 licenseNumber = license,
+                                verificationDocuments = documents,
                                 autoApproveIfAdmin = true,
                                 city = city
                             )

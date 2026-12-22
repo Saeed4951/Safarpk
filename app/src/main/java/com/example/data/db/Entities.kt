@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "app_config")
 data class AppConfigEntity(
     @PrimaryKey val id: Int = 1,
-    val commissionPercent: Int = 8,
+    val commissionPercent: Int = 10,
     val activeLanguage: String = "en",
     val isDarkMode: Boolean = false
 )

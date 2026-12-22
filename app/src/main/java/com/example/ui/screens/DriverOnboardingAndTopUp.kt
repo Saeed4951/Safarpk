@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.LocationCity
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.firebase.WalletTopUpRequest
+import com.example.data.firebase.DriverVerificationDocuments
 import com.example.localization.AppStrings
 import com.example.model.PakistanData
 import com.example.model.VehicleCategory
@@ -100,10 +102,14 @@ fun DriverOnboardingCard(
         plate: String,
         cnic: String,
         license: String,
-        city: String
+        city: String,
+        documents: DriverVerificationDocuments
     ) -> Unit,
+    requireVerificationDocuments: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(defaultName) }
     var phone by remember { mutableStateOf(normalizePkPhoneLocal(defaultPhone)) }
     var category by remember { mutableStateOf(VehicleCategory.ECONOMY) }
@@ -114,6 +120,39 @@ fun DriverOnboardingCard(
     var cnic by remember { mutableStateOf("") }
     var license by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
+    var pendingDocumentKey by remember { mutableStateOf<String?>(null) }
+    var isProcessingDocument by remember { mutableStateOf(false) }
+    var selectedDocuments by remember { mutableStateOf<Map<String, Pair<String, ImageBitmap>>>(emptyMap()) }
+    val verificationDocumentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        val key = pendingDocumentKey
+        pendingDocumentKey = null
+        if (uri != null && key != null) {
+            isProcessingDocument = true
+            formError = null
+            scope.launch {
+                val result = compressProofImage(context, uri)
+                isProcessingDocument = false
+                if (result != null) {
+                    selectedDocuments = selectedDocuments + (key to result)
+                } else {
+                    formError = if (strings.isUrdu) {
+                        "تصویر لوڈ نہیں ہو سکی، براہ کرم دوبارہ منتخب کریں"
+                    } else {
+                        "Could not process image. Please select another photo."
+                    }
+                }
+            }
+        }
+    }
+    val verificationDocumentLabels = listOf(
+        "selfie" to (if (strings.isUrdu) "سیلفی" else "Selfie"),
+        "cnicFront" to (if (strings.isUrdu) "شناختی کارڈ سامنے" else "CNIC Front"),
+        "cnicBack" to (if (strings.isUrdu) "شناختی کارڈ پیچھے" else "CNIC Back"),
+        "license" to (if (strings.isUrdu) "ڈرائیونگ لائسنس" else "Driving License"),
+        "vehicle" to (if (strings.isUrdu) "گاڑی کی تصویر" else "Vehicle Photo")
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -284,6 +323,76 @@ fun DriverOnboardingCard(
                 modifier = Modifier.fillMaxWidth().testTag("onboard_driver_license")
             )
 
+            Text(
+                text = if (strings.isUrdu) "تصدیقی دستاویزات" else "Verification Documents",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold
+            )
+            verificationDocumentLabels.forEach { (key, label) ->
+                val selected = selectedDocuments[key]
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (selected != null) {
+                            Image(
+                                bitmap = selected.second,
+                                contentDescription = label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(14.dp).size(24.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(
+                                text = if (selected != null) {
+                                    if (strings.isUrdu) "تصویر شامل ہے" else "Photo added"
+                                } else {
+                                    if (strings.isUrdu) "تصویر درکار ہے" else "Photo required"
+                                },
+                                color = if (selected != null) SafarEmeraldVibrant else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                pendingDocumentKey = key
+                                verificationDocumentPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isProcessingDocument,
+                            modifier = Modifier.testTag("onboard_kyc_pick_$key")
+                        ) {
+                            if (selected != null) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Text(
+                                text = if (selected != null) {
+                                    if (strings.isUrdu) "دوبارہ" else "Change"
+                                } else {
+                                    if (strings.isUrdu) "منتخب کریں" else "Select"
+                                },
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+
             if (formError != null) {
                 Text(
                     text = formError!!,
@@ -304,6 +413,9 @@ fun DriverOnboardingCard(
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
                         cnic.trim().length < 5 -> formError = if (strings.isUrdu) "شناختی کارڈ نمبر درج کریں" else "Enter CNIC number for verification"
+                        license.trim().length < 3 -> formError = if (strings.isUrdu) "ڈرائیونگ لائسنس نمبر درج کریں" else "Enter driving license number"
+                        requireVerificationDocuments && verificationDocumentLabels.any { it.first !in selectedDocuments } ->
+                            formError = if (strings.isUrdu) "تمام تصدیقی تصاویر منتخب کریں" else "Select all five verification photos"
                         else -> {
                             formError = null
                             onSubmit(
@@ -315,11 +427,19 @@ fun DriverOnboardingCard(
                                 cleanPlate,
                                 cnic.trim(),
                                 license.trim(),
-                                selectedCity
+                                selectedCity,
+                                DriverVerificationDocuments(
+                                    selfieBase64 = selectedDocuments["selfie"]?.first.orEmpty(),
+                                    cnicFrontBase64 = selectedDocuments["cnicFront"]?.first.orEmpty(),
+                                    cnicBackBase64 = selectedDocuments["cnicBack"]?.first.orEmpty(),
+                                    drivingLicenseBase64 = selectedDocuments["license"]?.first.orEmpty(),
+                                    vehiclePhotoBase64 = selectedDocuments["vehicle"]?.first.orEmpty()
+                                )
                             )
                         }
                     }
                 },
+                enabled = !isProcessingDocument,
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("submit_driver_onboarding"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
