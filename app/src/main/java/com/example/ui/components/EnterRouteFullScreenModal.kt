@@ -3,11 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,19 +36,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Work
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,7 +92,6 @@ import com.example.data.maps.SavedPlacesStore
 import com.example.localization.AppStrings
 import com.example.model.CityRoute
 import com.example.model.PakistanData
-import com.example.model.PaymentMethod
 import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.VehicleCategory
@@ -110,7 +100,6 @@ import com.example.ui.theme.SafarAmber
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
 import com.example.ui.theme.SafarLime
-import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import kotlinx.coroutines.delay
 
@@ -120,7 +109,6 @@ import kotlinx.coroutines.delay
  * - Suggested / Saved filter pills with Home, Work, and favorite Peshawar bookmarking
  * - Live OpenStreetMap (Nominatim) geocoding restricted to Peshawar & Khyber Pakhtunkhwa, Pakistan
  *   with instant local Peshawar landmark fallback and exact live km distance
- * - Smooth Offer Your Fare (PKR) bar with Saver / Fair / Fast presets + -20 / +20 stepper and big "Find a Driver" button
  */
 @Composable
 fun EnterRouteFullScreenModal(
@@ -134,11 +122,7 @@ fun EnterRouteFullScreenModal(
     onSwapLocations: () -> Unit,
     onSetCityRoute: (CityRoute) -> Unit,
     onDestinationConfirmed: () -> Unit,
-    onSelectOnMap: (String) -> Unit, // "FROM" or "TO"
-    onAdjustFare: (Int) -> Unit,
-    onSetFare: (Int) -> Unit,
-    onSetPayment: (PaymentMethod) -> Unit,
-    onRequestRide: () -> Unit
+    onSelectOnMap: (String) -> Unit // "FROM" or "TO"
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -167,7 +151,6 @@ fun EnterRouteFullScreenModal(
         )
     }
     var destinationChosen by remember { mutableStateOf(initialDestinationChosen) }
-    var isDestinationConfirmed by remember { mutableStateOf(false) }
     var isTypingRoute by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableStateOf("SUGGESTED") } // "SUGGESTED" | "SAVED"
     var savedPlaces by remember { mutableStateOf(SavedPlacesStore.load(context)) }
@@ -185,7 +168,6 @@ fun EnterRouteFullScreenModal(
             fromText = if (strings.isUrdu) draft.pickup.nameUr else draft.pickup.nameEn
         }
     }
-
     val fromFocus = remember { FocusRequester() }
     val toFocus = remember { FocusRequester() }
 
@@ -210,7 +192,6 @@ fun EnterRouteFullScreenModal(
 
     fun finishDestinationSelection() {
         destinationChosen = true
-        isDestinationConfirmed = true
         isTypingRoute = false
         focusManager.clearFocus(force = true)
         keyboard?.hide()
@@ -311,12 +292,6 @@ fun EnterRouteFullScreenModal(
             )
         }
     }
-
-    val fareStep = if (draft.isCityToCity) 100 else 20
-    val roundStep = if (draft.isCityToCity) 100 else 10
-    val fairFare = draft.recommendedFarePkr
-    val saverFare = (fairFare * 0.85).toInt().coerceAtLeast(if (draft.isCityToCity) 500 else 50)
-    val fastFare = (((fairFare * 1.20).toInt() + roundStep / 2) / roundStep) * roundStep
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -449,7 +424,6 @@ fun EnterRouteFullScreenModal(
                                 value = toText,
                                 onValueChange = {
                                     toText = it
-                                    isDestinationConfirmed = false
                                     activeField = "TO"
                                 },
                                 placeholder = if (strings.isUrdu) "کہاں جانا ہے؟ (گاؤں یا شہر)" else "To (Any village, town or city in PK)",
@@ -470,7 +444,6 @@ fun EnterRouteFullScreenModal(
                                     isTypingRoute = true
                                     toText = ""
                                     destinationChosen = false
-                                    isDestinationConfirmed = false
                                     activeField = "TO"
                                 },
                                 trailingAction = {
@@ -956,230 +929,10 @@ fun EnterRouteFullScreenModal(
 
                 }
 
-                // 5. Pinned Offer Your Fare bar (Saver / Fair / Fast + -20 / +20) and Find a Driver button
-                AnimatedVisibility(
-                    visible = isDestinationConfirmed,
-                    enter = slideInFromBottom() + fadeIn(tween(200)) + expandVertically(),
-                    exit = fadeOut(tween(150)) + shrinkVertically()
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 4.dp,
-                        shadowElevation = 14.dp,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                width = 0.75.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                            )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // Summary strip: Vehicle • Distance • Payment Method cycler
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DirectionsCar,
-                                        contentDescription = null,
-                                        tint = if (isDark) SafarLime else SafarEmeraldVibrant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "${if (strings.isUrdu) draft.selectedCategory.nameUr else draft.selectedCategory.nameEn} • ${draft.distanceKm} ${strings.kmUnit}",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            val all = PaymentMethod.entries
-                                            val next = all[(all.indexOf(draft.paymentMethod) + 1) % all.size]
-                                            onSetPayment(next)
-                                        }
-                                        .testTag("modal_payment_cycle")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Text(
-                                            text = if (strings.isUrdu) draft.paymentMethod.labelUr else draft.paymentMethod.labelEn,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Saver / Fair / Fast Fare Preset Pills
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FareTierChip(
-                                    label = if (strings.isUrdu) "کم کرایہ" else "Saver",
-                                    amount = saverFare,
-                                    selected = draft.offeredFarePkr == saverFare,
-                                    accent = SafarAmber,
-                                    onClick = { onSetFare(saverFare) },
-                                    testTag = "fare_preset_saver"
-                                )
-                                FareTierChip(
-                                    label = if (strings.isUrdu) "مناسب" else "Fair",
-                                    amount = fairFare,
-                                    selected = draft.offeredFarePkr == fairFare,
-                                    accent = SafarEmeraldVibrant,
-                                    onClick = { onSetFare(fairFare) },
-                                    testTag = "fare_preset_fair"
-                                )
-                                FareTierChip(
-                                    label = if (strings.isUrdu) "تیز ڈرائیور" else "Fast",
-                                    amount = fastFare,
-                                    selected = draft.offeredFarePkr == fastFare,
-                                    accent = SafarLime,
-                                    onClick = { onSetFare(fastFare) },
-                                    testTag = "fare_preset_fast"
-                                )
-                            }
-
-                            // Big -20 / PKR XXX / +20 Fare Stepper
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onAdjustFare(-fareStep)
-                                        }
-                                        .testTag("fare_decrease_button")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "-$fareStep",
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 15.sp,
-                                            color = SafarRed
-                                        )
-                                    }
-                                }
-
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = if (strings.isUrdu) "آپ کا کرایہ" else "Offer your fare",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = "${strings.pkrPrefix} ${draft.finalOfferPkr}",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onAdjustFare(fareStep)
-                                        }
-                                        .testTag("fare_increase_button")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "+$fareStep",
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 15.sp,
-                                            color = SafarEmeraldVibrant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Big Lime "Find a Driver" Button
-                            Button(
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    imm.hideSoftInputFromWindow(view.windowToken, 0)
-                                    onRequestRide()
-                                    onDismiss()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("request_ride_button"),
-                                enabled = destinationChosen,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SafarLime,
-                                    contentColor = SafarLimeInk,
-                                    disabledContainerColor = SafarLime,
-                                    disabledContentColor = SafarLimeInk
-                                )
-                            ) {
-                                Text(
-                                    text = if (strings.isUrdu) "ڈرائیور تلاش کریں • Rs ${draft.finalOfferPkr}" else "Find a Driver • PKR ${draft.finalOfferPkr}",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }
 }
-
-private fun slideInFromBottom() = androidx.compose.animation.slideInVertically(
-    initialOffsetY = { it / 2 }
-)
 
 @Composable
 private fun RouteInputBox(
@@ -1397,50 +1150,6 @@ private fun PlaceSearchRow(
                     modifier = Modifier.size(20.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun FareTierChip(
-    label: String,
-    amount: Int,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) accent else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Rs $amount",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
-            )
         }
     }
 }

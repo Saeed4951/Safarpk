@@ -126,6 +126,7 @@ class SafarViewModel(
 
     private var routeFetchJob: Job? = null
     private var bannerDismissJob: Job? = null
+    private var initialRideCleanupJob: Job? = null
 
     fun showAlertBanner(title: String, subtitle: String, kind: String = "INFO") {
         bannerDismissJob?.cancel()
@@ -265,7 +266,7 @@ class SafarViewModel(
     init {
         _draft.update { it.copy(offeredFarePkr = it.recommendedFarePkr) }
         refreshLiveRoadRoute()
-        viewModelScope.launch {
+        initialRideCleanupJob = viewModelScope.launch {
             repository.ensureUserAndSeeded(
                 uid = currentUserId,
                 displayName = displayName,
@@ -276,6 +277,11 @@ class SafarViewModel(
                     repository.updateUserPreference(
                         activeRole = initialRole.name,
                         phone = initialPhone.takeIf { it.isNotBlank() }
+                    )
+                }
+                cancelUnacceptedPassengerRides().onFailure { err ->
+                    showToast(
+                        err.localizedMessage ?: "Could not clear previous ride requests"
                     )
                 }
             }.onFailure { err ->
@@ -728,20 +734,6 @@ class SafarViewModel(
             return
         }
 
-        val hasActiveRide = allRides.value.any {
-            it.status == RideStatus.OPEN.name ||
-                it.status == RideStatus.ACCEPTED.name ||
-                it.status == RideStatus.ARRIVED.name ||
-                it.status == RideStatus.IN_PROGRESS.name
-        }
-        if (hasActiveRide) {
-            showToast(
-                if (isUr) "پہلے موجودہ سفر مکمل یا منسوخ کریں"
-                else "Please complete or cancel your active ride first"
-            )
-            return
-        }
-
         val appliedNote = if (d.promoCode.isNotEmpty() && d.effectiveDiscountPkr > 0) {
             val tag = "[${d.promoCode}: -Rs ${d.effectiveDiscountPkr}]"
             if (d.note.isBlank()) tag else "${d.note.trim()} $tag"
@@ -754,6 +746,30 @@ class SafarViewModel(
             d.activeCity.ifBlank { PakistanData.detectCityForCoordinates(d.pickup.lat, d.pickup.lon) }
         }
         viewModelScope.launch {
+            initialRideCleanupJob?.join()
+            cancelUnacceptedPassengerRides().onFailure { err ->
+                showToast(
+                    err.localizedMessage ?: "Could not clear previous ride requests"
+                )
+                return@launch
+            }
+
+            val hasAssignedActiveRide = allRides.value.any {
+                it.id !in _cancelledRideIds.value &&
+                    it.status in setOf(
+                        RideStatus.ACCEPTED.name,
+                        RideStatus.ARRIVED.name,
+                        RideStatus.IN_PROGRESS.name
+                    )
+            }
+            if (hasAssignedActiveRide) {
+                showToast(
+                    if (isUr) "پہلے موجودہ سفر مکمل یا منسوخ کریں"
+                    else "Please complete or cancel your active ride first"
+                )
+                return@launch
+            }
+
             repository.createRideRequest(
                 passengerName = s.userName,
                 passengerPhone = s.phoneNumber,
@@ -776,6 +792,16 @@ class SafarViewModel(
                 showToast(if (isUr) "درخواست بھیجنے میں مسئلہ آیا، دوبارہ کوشش کریں" else "Could not create ride. Please try again.")
             }
         }
+    }
+
+    private suspend fun cancelUnacceptedPassengerRides(): Result<Unit> {
+        val result = repository.cancelUnacceptedPassengerRides()
+        result.onSuccess { rideIds ->
+            if (rideIds.isNotEmpty()) {
+                _cancelledRideIds.update { it + rideIds }
+            }
+        }
+        return result.map { Unit }
     }
 
     fun acceptBid(bid: BidEntity) {

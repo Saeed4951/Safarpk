@@ -626,6 +626,68 @@ class FirestoreSafarRepository(
         }
     }
 
+    suspend fun cancelUnacceptedPassengerRides(): Result<List<Long>> {
+        var path = "rides"
+        return try {
+            val uid = requireUserId()
+            path = "rides?passengerUid=$uid"
+            val rides = db.collection("rides")
+                .whereEqualTo("passengerUid", uid)
+                .limit(40L)
+                .get()
+                .await()
+            val activeStatuses = setOf(
+                RideStatus.OPEN.name,
+                RideStatus.ACCEPTED.name,
+                RideStatus.ARRIVED.name,
+                RideStatus.IN_PROGRESS.name
+            )
+            val cancelledIds = mutableListOf<Long>()
+
+            for (document in rides.documents) {
+                val reference = document.reference
+                val wasCancelled = db.runTransaction { transaction ->
+                    val current = transaction.get(reference)
+                    val status = current.getString("status")
+                    val acceptedDriverUid = current.getString("acceptedDriverUid")
+                    val acceptedDriverId = current.getString("acceptedDriverId")
+                    if (
+                        status != null &&
+                        status in activeStatuses &&
+                        (
+                            status == RideStatus.OPEN.name ||
+                                (acceptedDriverUid.isNullOrBlank() && acceptedDriverId.isNullOrBlank())
+                            )
+                    ) {
+                        val existingNote = current.getString("note").orEmpty()
+                        val cancellationNote = "[Cancelled: stale unaccepted ride]"
+                        transaction.update(
+                            reference,
+                            mapOf(
+                                "status" to RideStatus.CANCELLED.name,
+                                "note" to (
+                                    if (existingNote.isBlank()) cancellationNote
+                                    else "${existingNote.trim()} $cancellationNote"
+                                ).take(400),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        true
+                    } else {
+                        false
+                    }
+                }.await()
+                if (wasCancelled) cancelledIds += rideIds.toLong(document.id)
+            }
+            Result.success(cancelledIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun acceptBid(bid: BidEntity, commissionPercent: Int): Result<Unit> {
         val bidDocId = bidIds.toDocId(bid.id) ?: return Result.failure(IllegalArgumentException("Bid not found"))
         val bidMeta = bidMetaByDoc[bidDocId] ?: return Result.failure(IllegalStateException("Bid metadata missing"))

@@ -574,7 +574,7 @@ fun PassengerScreen(
         modifier = modifier
     )
 
-    // Sleek Full-Screen "Enter your route" Modal (From/To + Live Nominatim Peshawar/KP + Suggested/Saved + Offer Your Fare)
+    // Route search modal; fare controls live on the passenger booking screen.
     if (showRouteModal && activeRide == null) {
         EnterRouteFullScreenModal(
             strings = strings,
@@ -596,13 +596,6 @@ fun PassengerScreen(
                 mapPickMode = targetField
                 returnToRouteModalAfterMapPick = true
             },
-            onAdjustFare = onAdjustFare,
-            onSetFare = onSetFare,
-            onSetPayment = onSetPayment,
-            onRequestRide = {
-                showRouteModal = false
-                onRequestRide()
-            }
         )
     }
 

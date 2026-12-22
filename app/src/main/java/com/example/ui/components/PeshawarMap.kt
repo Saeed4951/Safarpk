@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
@@ -152,11 +154,8 @@ fun PeshawarInteractiveMap(
         createPinDrawable(context, android.graphics.Color.WHITE, SafarLime.toArgb(), 7f, 2.5f)
     }
     val hubDrawable = if (isDark) hubDrawableDark else hubDrawableLight
-    val carDotDrawable = remember(context) {
-        createPinDrawable(context, SafarLime.toArgb(), SafarEmerald.toArgb(), 8f, 2.5f)
-    }
-    val assignedDriverDrawable = remember(context) {
-        createPinDrawable(context, SafarEmeraldVibrant.toArgb(), SafarLime.toArgb(), 13f, 4f)
+    val vehicleDrawable = remember(context) {
+        createVehicleDrawable(context, SafarLime.toArgb(), SafarEmerald.toArgb())
     }
 
     // Smooth animated driver approach fraction (0f -> 1f) while driver is on the way to pickup
@@ -188,8 +187,7 @@ fun PeshawarInteractiveMap(
                 dropoffDrawable,
                 hubDrawableLight,
                 hubDrawableDark,
-                carDotDrawable,
-                assignedDriverDrawable
+                vehicleDrawable
             ).forEach { d ->
                 (d as? BitmapDrawable)?.bitmap?.takeIf { !it.isRecycled }?.recycle()
             }
@@ -393,9 +391,12 @@ fun PeshawarInteractiveMap(
                     ).take(visibleDots)
                     nearbyOffsets.forEachIndexed { idx, (dLat, dLon) ->
                         val marker = Marker(map).apply {
-                            position = GeoPoint(pickup.lat + dLat, pickup.lon + dLon)
+                            val driverLat = pickup.lat + dLat
+                            val driverLon = pickup.lon + dLon
+                            position = GeoPoint(driverLat, driverLon)
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                            icon = carDotDrawable
+                            icon = vehicleDrawable
+                            rotation = bearingDegrees(driverLat, driverLon, pickup.lat, pickup.lon)
                             title = if (isUrdu) "آن لائن ڈرائیور #${idx + 1}" else "Online ${selectedCategory.nameEn} #${idx + 1}"
                         }
                         map.overlays.add(marker)
@@ -412,7 +413,8 @@ fun PeshawarInteractiveMap(
                     val driverMarker = Marker(map).apply {
                         position = GeoPoint(drvLat, drvLon)
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                        icon = assignedDriverDrawable
+                        icon = vehicleDrawable
+                        rotation = bearingDegrees(drvLat, drvLon, pickup.lat, pickup.lon)
                         title = if (isUrdu) {
                             if (activeRideStatus == "ARRIVED") "ڈرائیور پہنچ گیا ہے" else "ڈرائیور راستے میں ہے"
                         } else {
@@ -569,7 +571,7 @@ fun PeshawarInteractiveMap(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
         ) {
             Text(
-                text = "© OpenStreetMap contributors © CARTO",
+                text = "© OpenStreetMap contributors",
                 fontSize = 9.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -597,6 +599,71 @@ private fun cleanupMapView(map: MapView?) {
         map.tileProvider?.clearTileCache()
         map.onDetach()
     }
+}
+
+private fun bearingDegrees(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Float {
+    val startLat = Math.toRadians(fromLat)
+    val endLat = Math.toRadians(toLat)
+    val deltaLon = Math.toRadians(toLon - fromLon)
+    val y = kotlin.math.sin(deltaLon) * kotlin.math.cos(endLat)
+    val x = kotlin.math.cos(startLat) * kotlin.math.sin(endLat) -
+        kotlin.math.sin(startLat) * kotlin.math.cos(endLat) * kotlin.math.cos(deltaLon)
+    return ((Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0).toFloat()
+}
+
+private fun createVehicleDrawable(context: Context, bodyColor: Int, detailColor: Int): Drawable {
+    val density = context.resources.displayMetrics.density
+    val width = (36f * density).toInt().coerceAtLeast(36)
+    val height = (48f * density).toInt().coerceAtLeast(48)
+    val scale = density
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.save()
+    canvas.scale(scale, scale)
+
+    val bodyPath = Path().apply {
+        moveTo(18f, 3f)
+        lineTo(29f, 11f)
+        lineTo(29f, 35f)
+        quadTo(29f, 42f, 22f, 42f)
+        lineTo(14f, 42f)
+        quadTo(7f, 42f, 7f, 35f)
+        lineTo(7f, 11f)
+        close()
+    }
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = bodyColor
+        style = Paint.Style.FILL
+    }
+    canvas.drawPath(bodyPath, bodyPaint)
+
+    val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
+    canvas.drawPath(bodyPath, outlinePaint)
+
+    val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = detailColor
+        style = Paint.Style.FILL
+    }
+    canvas.drawRoundRect(RectF(11f, 13f, 25f, 22f), 3f, 3f, detailPaint)
+    canvas.drawRoundRect(RectF(11f, 26f, 25f, 33f), 2f, 2f, detailPaint)
+    canvas.drawCircle(12f, 9f, 1.5f, outlinePaint.apply { style = Paint.Style.FILL })
+    canvas.drawCircle(24f, 9f, 1.5f, outlinePaint)
+
+    val wheelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.DKGRAY
+        style = Paint.Style.FILL
+    }
+    canvas.drawRoundRect(RectF(4f, 15f, 8f, 22f), 1.5f, 1.5f, wheelPaint)
+    canvas.drawRoundRect(RectF(28f, 15f, 32f, 22f), 1.5f, 1.5f, wheelPaint)
+    canvas.drawRoundRect(RectF(4f, 30f, 8f, 37f), 1.5f, 1.5f, wheelPaint)
+    canvas.drawRoundRect(RectF(28f, 30f, 32f, 37f), 1.5f, 1.5f, wheelPaint)
+
+    canvas.restore()
+    return BitmapDrawable(context.resources, bitmap)
 }
 
 private fun createPinDrawable(
