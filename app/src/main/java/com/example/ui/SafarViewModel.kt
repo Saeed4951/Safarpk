@@ -118,6 +118,9 @@ class SafarViewModel(
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
 
+    private val _cancelledRideIds = MutableStateFlow<Set<Long>>(emptySet())
+    val cancelledRideIds: StateFlow<Set<Long>> = _cancelledRideIds.asStateFlow()
+
     private val _alertBanner = MutableStateFlow<InAppAlertBanner?>(null)
     val alertBanner: StateFlow<InAppAlertBanner?> = _alertBanner.asStateFlow()
 
@@ -582,7 +585,7 @@ class SafarViewModel(
         pickup: PeshawarLocation,
         dropoff: PeshawarLocation
     ): CityRoute {
-        val distanceKm = PeshawarData.roadDistanceKm(pickup.lat, pickup.lon, dropoff.lat, dropoff.lon)
+        val distanceKm = OsrmRoutingClient.estimateFallbackRoute(pickup, dropoff).distanceKm
         val durationMinutes = (distanceKm / 55.0 * 60.0).toInt().coerceAtLeast(4)
         val hours = durationMinutes / 60
         val minutes = durationMinutes % 60
@@ -795,12 +798,14 @@ class SafarViewModel(
 
     fun cancelRide(rideId: Long, reason: String = "") {
         val isUr = config.value.activeLanguage == "ur"
+        _cancelledRideIds.update { it + rideId }
         viewModelScope.launch {
             repository.cancelRide(rideId, reason)
                 .onSuccess {
                     showToast(if (isUr) "سفر منسوخ ہو گیا" else "Ride cancelled")
                 }
                 .onFailure {
+                    _cancelledRideIds.update { it - rideId }
                     showToast(if (isUr) "منسوخ کرنے میں مسئلہ آیا" else "Could not cancel ride. Please retry.")
                 }
         }

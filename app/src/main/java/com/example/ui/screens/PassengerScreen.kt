@@ -161,6 +161,7 @@ fun PassengerScreen(
     draft: BookingDraft,
     drivers: List<DriverEntity>,
     rides: List<RideRequestEntity>,
+    cancelledRideIds: Set<Long> = emptySet(),
     allBids: List<BidEntity>,
     allMessages: List<RideMessageEntity>,
     activeTab: Int, // 0 = Ride, 1 = Trips
@@ -320,11 +321,15 @@ fun PassengerScreen(
         return
     }
 
-    val activeRide = rides.firstOrNull {
-        it.status == RideStatus.OPEN.name ||
-            it.status == RideStatus.ACCEPTED.name ||
-            it.status == RideStatus.ARRIVED.name ||
-            it.status == RideStatus.IN_PROGRESS.name
+    val staleSearchCutoff = System.currentTimeMillis() - 15 * 60 * 1000L
+    val activeRide = rides.firstOrNull { ride ->
+        ride.id !in cancelledRideIds && when (ride.status) {
+            RideStatus.OPEN.name -> ride.createdAt >= staleSearchCutoff
+            RideStatus.ACCEPTED.name,
+            RideStatus.ARRIVED.name,
+            RideStatus.IN_PROGRESS.name -> true
+            else -> false
+        }
     }
     val unratedCompletedRide = if (activeRide == null) {
         rides.firstOrNull { it.status == RideStatus.COMPLETED.name && it.passengerRating == 0 && it.acceptedDriverId != null }

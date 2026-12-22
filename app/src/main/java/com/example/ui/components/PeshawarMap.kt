@@ -72,7 +72,7 @@ import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import com.example.ui.theme.SafarSky
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -287,7 +287,16 @@ fun PeshawarInteractiveMap(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 MapView(ctx).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
+                    setTileSource(
+                        XYTileSource(
+                            "CartoDB Voyager",
+                            0,
+                            19,
+                            256,
+                            ".png",
+                            arrayOf("https://basemaps.cartocdn.com/rastertiles/voyager/")
+                        )
+                    )
                     setMultiTouchControls(true)
                     isTilesScaledToDpi = true
                     minZoomLevel = 5.5
@@ -560,7 +569,7 @@ fun PeshawarInteractiveMap(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
         ) {
             Text(
-                text = "© OpenStreetMap",
+                text = "© OpenStreetMap contributors © CARTO",
                 fontSize = 9.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

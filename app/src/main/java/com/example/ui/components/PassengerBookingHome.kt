@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1238,11 +1239,16 @@ fun InDrivePassengerBookingHome(
                                 shadowElevation = 4.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(72.dp)
-                                    .shadow(8.dp, RoundedCornerShape(32.dp))
+                                    .height(80.dp)
+                                    .shadow(12.dp, RoundedCornerShape(32.dp))
                                     .border(
                                         width = 2.5.dp,
-                                        color = if (isDark) SafarLime else SafarEmeraldVibrant,
+                                        brush = Brush.linearGradient(
+                                            listOf(
+                                                if (isDark) SafarLime else SafarEmeraldVibrant,
+                                                SafarLime
+                                            )
+                                        ),
                                         shape = RoundedCornerShape(32.dp)
                                     )
                                     .clip(RoundedCornerShape(32.dp))

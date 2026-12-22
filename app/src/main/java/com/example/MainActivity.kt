@@ -254,6 +254,7 @@ private fun AuthenticatedSafarApp(
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val drivers by viewModel.drivers.collectAsStateWithLifecycle()
     val allRides by viewModel.allRides.collectAsStateWithLifecycle()
+    val cancelledRideIds by viewModel.cancelledRideIds.collectAsStateWithLifecycle()
     val openRides by viewModel.openRides.collectAsStateWithLifecycle()
     val allBids by viewModel.allBids.collectAsStateWithLifecycle()
     val transactions by viewModel.allTransactions.collectAsStateWithLifecycle()
@@ -544,6 +545,7 @@ private fun AuthenticatedSafarApp(
                         draft = draft,
                         drivers = drivers,
                         rides = allRides,
+                        cancelledRideIds = cancelledRideIds,
                         allBids = allBids,
                         allMessages = allMessages,
                         activeTab = pTab,
