@@ -258,6 +258,80 @@ fun DriverScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = SafarEmerald,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth().testTag("driver_wallet_summary")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = SafarLime
+                                )
+                                Text(
+                                    text = if (strings.isUrdu) "ڈرائیور والیٹ (PKR)" else "Driver Wallet (PKR)",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = "${strings.pkrPrefix} ${activeDriver.walletBalancePkr}",
+                                color = SafarLime,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Text(
+                            text = if (hasAnyFreeTrial) {
+                                if (strings.isUrdu) "مفت ٹرائل پر کمیشن صفر ہے" else "Free-trial trips have 0% commission"
+                            } else {
+                                if (strings.isUrdu) "$commissionPercent% پلیٹ فارم کمیشن" else "$commissionPercent% platform commission"
+                            },
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (strings.isUrdu) {
+                                "ٹرائل کے بعد نئی رائیڈز کے لیے کم از کم Rs ${PeshawarData.MIN_DRIVER_WALLET_PKR} درکار ہیں"
+                            } else {
+                                "Minimum ${strings.pkrPrefix} ${PeshawarData.MIN_DRIVER_WALLET_PKR} required for new rides after trial"
+                            },
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 11.sp
+                        )
+                        if (isLowWallet) {
+                            Button(
+                                onClick = { showTopUpSheet = true },
+                                modifier = Modifier.fillMaxWidth().height(44.dp).testTag("driver_wallet_summary_topup"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SafarLime,
+                                    contentColor = SafarLimeInk
+                                )
+                            ) {
+                                Text(strings.topUpWallet, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Switch active driver profile (easy demo testing for approved/pending/blocked)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -489,9 +563,9 @@ fun DriverScreen(
                                 Text(
                                     text = if (hasAnyFreeTrial) {
                                         if (strings.isUrdu) {
-                                            "ٹرائل کے دوران 0% کمیشن • بعد میں 8% اندرون شہر / 4% شہر سے شہر"
+                                            "ٹرائل کے دوران 0% کمیشن • بعد میں $commissionPercent% پلیٹ فارم کمیشن"
                                         } else {
-                                            "0% commission during trial (even at Rs 0 wallet) • Then 8% City / 4% Intercity"
+                                            "0% commission during trial (even at Rs 0 wallet) • Then $commissionPercent% platform commission"
                                         }
                                     } else {
                                         if (strings.isUrdu) {
@@ -566,6 +640,7 @@ fun DriverScreen(
                         driver = activeDriver,
                         messageCount = chatCount,
                         strings = strings,
+                        commissionPercent = commissionPercent,
                         onOpenChat = { chatRide = assignedTrip },
                         onAdvance = { status -> onAdvanceRide(assignedTrip.id, status) }
                     )
@@ -603,7 +678,7 @@ fun DriverScreen(
                                 text = if (hasAnyFreeTrial) {
                                     if (strings.isUrdu) "مفت ٹرائل: 0%" else "Trial: 0% Comm."
                                 } else {
-                                    if (strings.isUrdu) "8% شہر • 4% انٹرسٹی" else "8% City • 4% Intercity"
+                                    if (strings.isUrdu) "$commissionPercent% کمیشن" else "$commissionPercent% commission"
                                 },
                                 color = SafarLimeInk,
                                 fontSize = 11.sp,
@@ -936,15 +1011,17 @@ private fun AssignedTripCard(
     driver: DriverEntity,
     messageCount: Int,
     strings: AppStrings,
+    commissionPercent: Int,
     onOpenChat: () -> Unit,
     onAdvance: (RideStatus) -> Unit
 ) {
     val fare = ride.acceptedFarePkr ?: ride.offeredFarePkr
-    val commPct = com.example.model.DriverCommissionRules.commissionPercentForRide(
+    val isFreeTrialRide = com.example.model.DriverCommissionRules.isFreeRide(
         isCityToCity = ride.isCityToCity,
         freeIntracityLeft = driver.freeIntracityLeft,
         freeCityToCityLeft = driver.freeCityToCityLeft
     )
+    val commPct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
     val comm = ((fare * commPct) / 100.0).toInt()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -1288,11 +1365,12 @@ private fun IncomingRideRequestCard(
         freeIntracityLeft = driver.freeIntracityLeft,
         freeCityToCityLeft = driver.freeCityToCityLeft
     )
-    val commPct = com.example.model.DriverCommissionRules.commissionPercentForRide(
+    val isFreeTrialRide = com.example.model.DriverCommissionRules.isFreeRide(
         isCityToCity = ride.isCityToCity,
         freeIntracityLeft = driver.freeIntracityLeft,
         freeCityToCityLeft = driver.freeCityToCityLeft
     )
+    val commPct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
     val comm = ((ride.offeredFarePkr * commPct) / 100.0).toInt()
     val category = VehicleCategory.fromId(ride.vehicleCategory)
 
@@ -1518,7 +1596,7 @@ private fun DriverWalletTab(
                                 text = if (com.example.model.DriverCommissionRules.hasAnyFreeTrial(driver.freeIntracityLeft, driver.freeCityToCityLeft)) {
                                     if (strings.isUrdu) "ٹرائل: 0%" else "Trial: 0%"
                                 } else {
-                                    "8% City • 4% Intercity"
+                                    "$commissionPercent% commission"
                                 },
                                 color = SafarLime,
                                 fontSize = 11.sp,

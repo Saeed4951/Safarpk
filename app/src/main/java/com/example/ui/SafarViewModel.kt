@@ -126,7 +126,6 @@ class SafarViewModel(
 
     private var routeFetchJob: Job? = null
     private var bannerDismissJob: Job? = null
-    private var initialRideCleanupJob: Job? = null
 
     fun showAlertBanner(title: String, subtitle: String, kind: String = "INFO") {
         bannerDismissJob?.cancel()
@@ -266,7 +265,7 @@ class SafarViewModel(
     init {
         _draft.update { it.copy(offeredFarePkr = it.recommendedFarePkr) }
         refreshLiveRoadRoute()
-        initialRideCleanupJob = viewModelScope.launch {
+        viewModelScope.launch {
             repository.ensureUserAndSeeded(
                 uid = currentUserId,
                 displayName = displayName,
@@ -277,11 +276,6 @@ class SafarViewModel(
                     repository.updateUserPreference(
                         activeRole = initialRole.name,
                         phone = initialPhone.takeIf { it.isNotBlank() }
-                    )
-                }
-                cancelUnacceptedPassengerRides().onFailure { err ->
-                    showToast(
-                        err.localizedMessage ?: "Could not clear previous ride requests"
                     )
                 }
             }.onFailure { err ->
@@ -746,14 +740,6 @@ class SafarViewModel(
             d.activeCity.ifBlank { PakistanData.detectCityForCoordinates(d.pickup.lat, d.pickup.lon) }
         }
         viewModelScope.launch {
-            initialRideCleanupJob?.join()
-            cancelUnacceptedPassengerRides().onFailure { err ->
-                showToast(
-                    err.localizedMessage ?: "Could not clear previous ride requests"
-                )
-                return@launch
-            }
-
             val hasAssignedActiveRide = allRides.value.any {
                 it.id !in _cancelledRideIds.value &&
                     it.status in setOf(
@@ -794,16 +780,6 @@ class SafarViewModel(
         }
     }
 
-    private suspend fun cancelUnacceptedPassengerRides(): Result<Unit> {
-        val result = repository.cancelUnacceptedPassengerRides()
-        result.onSuccess { rideIds ->
-            if (rideIds.isNotEmpty()) {
-                _cancelledRideIds.update { it + rideIds }
-            }
-        }
-        return result.map { Unit }
-    }
-
     fun acceptBid(bid: BidEntity) {
         val isUr = config.value.activeLanguage == "ur"
         val comm = config.value.commissionPercent
@@ -831,7 +807,6 @@ class SafarViewModel(
                     showToast(if (isUr) "سفر منسوخ ہو گیا" else "Ride cancelled")
                 }
                 .onFailure {
-                    _cancelledRideIds.update { it - rideId }
                     showToast(if (isUr) "منسوخ کرنے میں مسئلہ آیا" else "Could not cancel ride. Please retry.")
                 }
         }

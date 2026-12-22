@@ -1969,9 +1969,9 @@ private fun WaitingAndBidsCard(
                         text = if (onlineDriversCount > 0) {
                             if (strings.isUrdu) "$onlineDriversCount آن لائن ڈرائیور دستیاب" else "$onlineDriversCount online verified drivers"
                         } else {
-                            if (strings.isUrdu) "کوئی آن لائن ڈرائیور دستیاب نہیں" else "Waiting for online drivers"
+                            if (strings.isUrdu) "درخواست ڈرائیورز کو لائیو بھیج دی گئی" else "Live request sent to drivers"
                         },
-                        color = if (onlineDriversCount > 0) SafarLimeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SafarLimeInk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -2215,7 +2215,7 @@ private fun ActiveRideTrackingCard(
     var contactHint by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    val phoneDisplay = driverPhone ?: "+92 301 5542198"
+    val phoneDisplay = driverPhone.orEmpty()
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -2380,22 +2380,23 @@ private fun ActiveRideTrackingCard(
                 }
             }
 
-            // Unlocked WhatsApp Number Card (visible immediately after acceptance)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = WhatsAppGreen.copy(alpha = 0.12f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, WhatsAppGreen.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                    .testTag("active_whatsapp_card")
-            ) {
-                Row(
+            if (phoneDisplay.isNotBlank()) {
+                // Show contact actions only when Firestore provides a verified driver number.
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = WhatsAppGreen.copy(alpha = 0.12f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .border(1.dp, WhatsAppGreen.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .testTag("active_whatsapp_card")
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
@@ -2456,21 +2457,24 @@ private fun ActiveRideTrackingCard(
                     ) {
                         Text(strings.openWhatsApp, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                     }
+                    }
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        openPhoneDialer(context, phoneDisplay)
-                        contactHint = if (strings.isUrdu) "ڈرائیور سے رابطہ: $phoneDisplay" else "Dialing driver: $phoneDisplay"
-                    },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.callDriver, fontSize = 12.sp)
+                if (phoneDisplay.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            openPhoneDialer(context, phoneDisplay)
+                            contactHint = if (strings.isUrdu) "ڈرائیور سے رابطہ: $phoneDisplay" else "Dialing driver: $phoneDisplay"
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(strings.callDriver, fontSize = 12.sp)
+                    }
                 }
                 OutlinedButton(
                     onClick = onOpenChat,
@@ -2484,9 +2488,36 @@ private fun ActiveRideTrackingCard(
                         fontSize = 12.sp
                     )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val tripDetails = buildString {
+                            appendLine("SafarPK Live Trip")
+                            appendLine("Driver: ${ride.acceptedDriverName ?: "Driver"}")
+                            appendLine("Vehicle: ${ride.acceptedDriverModel.orEmpty()}")
+                            appendLine("Plate: ${ride.acceptedDriverPlate.orEmpty()}")
+                            appendLine("Rating: ${ride.acceptedDriverRating ?: "—"}")
+                            appendLine("Pickup: ${ride.pickupArea}")
+                            appendLine("Drop-off: ${ride.dropoffArea}")
+                            appendLine("Status: $statusText")
+                            append("Fare: ${strings.pkrPrefix} ${ride.acceptedFarePkr ?: ride.offeredFarePkr}")
+                        }
+                        if (!shareLiveTripText(context, "SafarPK Live Trip Details", tripDetails)) {
+                            clipboard.setText(AnnotatedString(tripDetails))
+                            contactHint = strings.tripSharedMsg
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("share_active_ride_button"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (strings.isUrdu) "سفر شیئر کریں" else "Share Ride", fontWeight = FontWeight.Bold)
+                }
                 Button(
                     onClick = onOpenSafety,
-                    modifier = Modifier.height(48.dp).testTag("safety_sos_button"),
+                    modifier = Modifier.weight(0.8f).height(48.dp).testTag("safety_sos_button"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = SafarRed, contentColor = Color.White),
                     contentPadding = PaddingValues(horizontal = 12.dp)
@@ -2494,7 +2525,7 @@ private fun ActiveRideTrackingCard(
                     Icon(Icons.Rounded.Shield, contentDescription = strings.safetySosBtn, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = if (strings.isUrdu) "SOS / شیئر" else "SOS",
+                        text = "SOS",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold
                     )

@@ -696,13 +696,12 @@ class FirestoreSafarRepository(
             val uid = requireUserId()
             val rideMeta = rideMetaByDoc[bidMeta.rideId]
             val drvMeta = driverMetaByDoc[bidMeta.driverId]
-            val effectivePct = DriverCommissionRules.commissionPercentForRide(
+            val isFreeTrialRide = drvMeta != null && DriverCommissionRules.isFreeRide(
                 isCityToCity = rideMeta?.cityToCity ?: false,
-                freeIntracityLeft = (drvMeta?.freeIntracityLeft ?: 0L).toInt(),
-                freeCityToCityLeft = (drvMeta?.freeCityToCityLeft ?: 0L).toInt(),
-                intracityPostTrialPercent = PeshawarData.INTRACITY_COMMISSION_PERCENT,
-                cityToCityPostTrialPercent = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+                freeIntracityLeft = (drvMeta.freeIntracityLeft).toInt(),
+                freeCityToCityLeft = (drvMeta.freeCityToCityLeft).toInt()
             )
+            val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
             val commission = ((bid.offeredFarePkr * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val drvPhone = resolveDriverPhone(bidMeta.driverId, uid)
 
@@ -794,13 +793,12 @@ class FirestoreSafarRepository(
         val path = "rides/$rideDocId"
         return try {
             val uid = requireUserId()
-            val effectivePct = DriverCommissionRules.commissionPercentForRide(
+            val isFreeTrialRide = DriverCommissionRules.isFreeRide(
                 isCityToCity = ride.isCityToCity,
                 freeIntracityLeft = driver.freeIntracityLeft,
-                freeCityToCityLeft = driver.freeCityToCityLeft,
-                intracityPostTrialPercent = PeshawarData.INTRACITY_COMMISSION_PERCENT,
-                cityToCityPostTrialPercent = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
+                freeCityToCityLeft = driver.freeCityToCityLeft
             )
+            val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
             val commission = ((ride.offeredFarePkr * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val phone = resolveDriverPhone(driverDocId, uid) ?: driver.phone.takeIf { it.isNotBlank() }
 
@@ -875,17 +873,7 @@ class FirestoreSafarRepository(
                     freeIntracityLeft = freeIntra,
                     freeCityToCityLeft = freeInter
                 )
-                val effectivePct = if (drvMeta != null) {
-                    DriverCommissionRules.commissionPercentForRide(
-                        isCityToCity = ride.cityToCity,
-                        freeIntracityLeft = freeIntra,
-                        freeCityToCityLeft = freeInter,
-                        intracityPostTrialPercent = PeshawarData.INTRACITY_COMMISSION_PERCENT,
-                        cityToCityPostTrialPercent = PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT
-                    )
-                } else {
-                    if (ride.cityToCity) PeshawarData.CITY_TO_CITY_COMMISSION_PERCENT else PeshawarData.INTRACITY_COMMISSION_PERCENT
-                }
+                val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
                 val commission = ((finalFare * effectivePct) / 100.0).toLong().coerceAtLeast(0L)
                 db.document(path).update(
                     mapOf(

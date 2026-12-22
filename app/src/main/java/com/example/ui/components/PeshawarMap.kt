@@ -154,9 +154,18 @@ fun PeshawarInteractiveMap(
         createPinDrawable(context, android.graphics.Color.WHITE, SafarLime.toArgb(), 7f, 2.5f)
     }
     val hubDrawable = if (isDark) hubDrawableDark else hubDrawableLight
-    val vehicleDrawable = remember(context) {
-        createVehicleDrawable(context, SafarLime.toArgb(), SafarEmerald.toArgb())
+    val vehicleDrawables = remember(context) {
+        listOf(VehicleCategory.ECONOMY, VehicleCategory.RICKSHAW, VehicleCategory.MOTO)
+            .associateWith { category ->
+                createVehicleDrawable(context, category, SafarLime.toArgb(), SafarEmerald.toArgb())
+            }
     }
+    val mapVehicleCategory = when (selectedCategory.canonicalPrimary()) {
+        VehicleCategory.RICKSHAW -> VehicleCategory.RICKSHAW
+        VehicleCategory.MOTO -> VehicleCategory.MOTO
+        else -> VehicleCategory.ECONOMY
+    }
+    val vehicleDrawable = vehicleDrawables.getValue(mapVehicleCategory)
 
     // Smooth animated driver approach fraction (0f -> 1f) while driver is on the way to pickup
     var driverApproachStep by remember { mutableStateOf(0) }
@@ -186,9 +195,8 @@ fun PeshawarInteractiveMap(
                 gpsPickupDrawable,
                 dropoffDrawable,
                 hubDrawableLight,
-                hubDrawableDark,
-                vehicleDrawable
-            ).forEach { d ->
+                hubDrawableDark
+            ).plus(vehicleDrawables.values).forEach { d ->
                 (d as? BitmapDrawable)?.bitmap?.takeIf { !it.isRecycled }?.recycle()
             }
         }
@@ -611,7 +619,12 @@ private fun bearingDegrees(fromLat: Double, fromLon: Double, toLat: Double, toLo
     return ((Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0).toFloat()
 }
 
-private fun createVehicleDrawable(context: Context, bodyColor: Int, detailColor: Int): Drawable {
+private fun createVehicleDrawable(
+    context: Context,
+    category: VehicleCategory,
+    bodyColor: Int,
+    detailColor: Int
+): Drawable {
     val density = context.resources.displayMetrics.density
     val width = (36f * density).toInt().coerceAtLeast(36)
     val height = (48f * density).toInt().coerceAtLeast(48)
@@ -621,46 +634,91 @@ private fun createVehicleDrawable(context: Context, bodyColor: Int, detailColor:
     canvas.save()
     canvas.scale(scale, scale)
 
-    val bodyPath = Path().apply {
-        moveTo(18f, 3f)
-        lineTo(29f, 11f)
-        lineTo(29f, 35f)
-        quadTo(29f, 42f, 22f, 42f)
-        lineTo(14f, 42f)
-        quadTo(7f, 42f, 7f, 35f)
-        lineTo(7f, 11f)
-        close()
-    }
     val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = bodyColor
         style = Paint.Style.FILL
     }
-    canvas.drawPath(bodyPath, bodyPaint)
-
     val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         style = Paint.Style.STROKE
         strokeWidth = 2f
     }
-    canvas.drawPath(bodyPath, outlinePaint)
-
     val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = detailColor
         style = Paint.Style.FILL
     }
-    canvas.drawRoundRect(RectF(11f, 13f, 25f, 22f), 3f, 3f, detailPaint)
-    canvas.drawRoundRect(RectF(11f, 26f, 25f, 33f), 2f, 2f, detailPaint)
-    canvas.drawCircle(12f, 9f, 1.5f, outlinePaint.apply { style = Paint.Style.FILL })
-    canvas.drawCircle(24f, 9f, 1.5f, outlinePaint)
-
     val wheelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.DKGRAY
         style = Paint.Style.FILL
     }
-    canvas.drawRoundRect(RectF(4f, 15f, 8f, 22f), 1.5f, 1.5f, wheelPaint)
-    canvas.drawRoundRect(RectF(28f, 15f, 32f, 22f), 1.5f, 1.5f, wheelPaint)
-    canvas.drawRoundRect(RectF(4f, 30f, 8f, 37f), 1.5f, 1.5f, wheelPaint)
-    canvas.drawRoundRect(RectF(28f, 30f, 32f, 37f), 1.5f, 1.5f, wheelPaint)
+    when (category) {
+        VehicleCategory.MOTO -> {
+            canvas.drawCircle(18f, 9f, 4f, wheelPaint)
+            canvas.drawCircle(18f, 38f, 4f, wheelPaint)
+            val bikeFrame = Path().apply {
+                moveTo(18f, 9f)
+                lineTo(11f, 23f)
+                lineTo(25f, 23f)
+                lineTo(18f, 38f)
+                moveTo(11f, 23f)
+                lineTo(8f, 17f)
+                moveTo(25f, 23f)
+                lineTo(29f, 17f)
+            }
+            val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = bodyColor
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            canvas.drawPath(bikeFrame, framePaint)
+            canvas.drawPath(bikeFrame, outlinePaint.apply { strokeWidth = 1.5f })
+            canvas.drawCircle(18f, 16f, 2.5f, detailPaint)
+        }
+        VehicleCategory.RICKSHAW -> {
+            val bodyPath = Path().apply {
+                moveTo(18f, 4f)
+                lineTo(28f, 11f)
+                lineTo(31f, 33f)
+                quadTo(31f, 39f, 25f, 39f)
+                lineTo(11f, 39f)
+                quadTo(5f, 39f, 5f, 33f)
+                lineTo(8f, 11f)
+                close()
+            }
+            canvas.drawPath(bodyPath, bodyPaint)
+            canvas.drawPath(bodyPath, outlinePaint)
+            canvas.drawRoundRect(RectF(10f, 12f, 26f, 24f), 4f, 4f, detailPaint)
+            canvas.drawRoundRect(RectF(12f, 27f, 24f, 34f), 2f, 2f, detailPaint)
+            canvas.drawCircle(18f, 4f, 2f, outlinePaint.apply { style = Paint.Style.FILL })
+            canvas.drawRoundRect(RectF(3f, 18f, 7f, 26f), 1.5f, 1.5f, wheelPaint)
+            canvas.drawRoundRect(RectF(29f, 18f, 33f, 26f), 1.5f, 1.5f, wheelPaint)
+            canvas.drawCircle(18f, 41f, 3.5f, wheelPaint)
+        }
+        else -> {
+            val bodyPath = Path().apply {
+                moveTo(18f, 3f)
+                lineTo(29f, 11f)
+                lineTo(29f, 35f)
+                quadTo(29f, 42f, 22f, 42f)
+                lineTo(14f, 42f)
+                quadTo(7f, 42f, 7f, 35f)
+                lineTo(7f, 11f)
+                close()
+            }
+            canvas.drawPath(bodyPath, bodyPaint)
+            canvas.drawPath(bodyPath, outlinePaint)
+            canvas.drawRoundRect(RectF(11f, 13f, 25f, 22f), 3f, 3f, detailPaint)
+            canvas.drawRoundRect(RectF(11f, 26f, 25f, 33f), 2f, 2f, detailPaint)
+            canvas.drawCircle(12f, 9f, 1.5f, outlinePaint.apply { style = Paint.Style.FILL })
+            canvas.drawCircle(24f, 9f, 1.5f, outlinePaint)
+            canvas.drawRoundRect(RectF(4f, 15f, 8f, 22f), 1.5f, 1.5f, wheelPaint)
+            canvas.drawRoundRect(RectF(28f, 15f, 32f, 22f), 1.5f, 1.5f, wheelPaint)
+            canvas.drawRoundRect(RectF(4f, 30f, 8f, 37f), 1.5f, 1.5f, wheelPaint)
+            canvas.drawRoundRect(RectF(28f, 30f, 32f, 37f), 1.5f, 1.5f, wheelPaint)
+        }
+    }
 
     canvas.restore()
     return BitmapDrawable(context.resources, bitmap)
