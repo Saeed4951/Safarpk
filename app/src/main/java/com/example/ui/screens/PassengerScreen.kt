@@ -587,6 +587,7 @@ fun PassengerScreen(
             onSwapLocations = onSwapLocations,
             onSetCityRoute = onSetCityRoute,
             onDestinationConfirmed = {
+                routeModalDestinationChosen = true
                 showFareControls = true
                 showRouteModal = false
             },

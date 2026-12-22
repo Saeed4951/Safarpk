@@ -119,7 +119,7 @@ fun PeshawarInteractiveMap(
         val osmdroidBase = File(context.cacheDir, "osmdroid").apply { mkdirs() }
         val osmdroidTiles = File(osmdroidBase, "tiles").apply { mkdirs() }
         Configuration.getInstance().apply {
-            userAgentValue = context.packageName
+            userAgentValue = "SafarPK/1.0"
             osmdroidBasePath = osmdroidBase
             osmdroidTileCache = osmdroidTiles
             tileFileSystemCacheMaxBytes = if (isLowRam) 8L * 1024L * 1024L else 16L * 1024L * 1024L
@@ -289,12 +289,12 @@ fun PeshawarInteractiveMap(
                 MapView(ctx).apply {
                     setTileSource(
                         XYTileSource(
-                            "CartoDB Voyager",
+                            "OpenStreetMap",
                             0,
                             19,
                             256,
                             ".png",
-                            arrayOf("https://basemaps.cartocdn.com/rastertiles/voyager/")
+                            arrayOf("https://tile.openstreetmap.org/")
                         )
                     )
                     setMultiTouchControls(true)

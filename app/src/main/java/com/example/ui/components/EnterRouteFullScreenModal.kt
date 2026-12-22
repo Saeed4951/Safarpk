@@ -331,12 +331,13 @@ fun EnterRouteFullScreenModal(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
                 // 1. Header Row: "Enter your route" + Close (X) button at top right
                 Row(
                     modifier = Modifier
@@ -949,9 +950,11 @@ fun EnterRouteFullScreenModal(
                     }
                 }
 
-                // 5. Smooth Offer Your Fare (PKR) Bar (Saver / Fair / Fast + -20 / +20) & Big "Find a Driver" Button
+                }
+
+                // 5. Pinned Offer Your Fare bar (Saver / Fair / Fast + -20 / +20) and Find a Driver button
                 AnimatedVisibility(
-                    visible = destinationChosen,
+                    visible = destinationChosen || toText.isNotBlank(),
                     enter = slideInFromBottom() + fadeIn(tween(200)) + expandVertically(),
                     exit = fadeOut(tween(150)) + shrinkVertically()
                 ) {
@@ -1147,10 +1150,13 @@ fun EnterRouteFullScreenModal(
                                     .fillMaxWidth()
                                     .height(54.dp)
                                     .testTag("request_ride_button"),
+                                enabled = destinationChosen,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SafarLime,
-                                    contentColor = SafarLimeInk
+                                    contentColor = SafarLimeInk,
+                                    disabledContainerColor = SafarLime,
+                                    disabledContentColor = SafarLimeInk
                                 )
                             ) {
                                 Text(
