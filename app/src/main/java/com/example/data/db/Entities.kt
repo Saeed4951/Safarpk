@@ -7,6 +7,11 @@ import androidx.room.PrimaryKey
 data class AppConfigEntity(
     @PrimaryKey val id: Int = 1,
     val commissionPercent: Int = 10,
+    val economyBaseFarePkr: Int = 200,
+    val acRideBaseFarePkr: Int = 280,
+    val cityToCityBaseFarePkr: Int = 1200,
+    val rickshawBaseFarePkr: Int = 120,
+    val motoBaseFarePkr: Int = 60,
     val activeLanguage: String = "en",
     val isDarkMode: Boolean = false
 )

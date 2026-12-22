@@ -70,6 +70,22 @@ class SafarLogicTest {
     }
 
     @Test
+    fun bookingDraft_usesConfiguredVehicleBaseFare() {
+        val draft = BookingDraft(
+            selectedCategory = VehicleCategory.ECONOMY,
+            baseFareOverridesPkr = mapOf("ECONOMY" to 500)
+        )
+
+        assertEquals(
+            maxOf(
+                VehicleCategory.ECONOMY.estimateFare(draft.distanceKm, 500),
+                VehicleCategory.ECONOMY.minimumFarePkr()
+            ),
+            draft.recommendedFarePkr
+        )
+    }
+
+    @Test
     fun minimumFare_isEnforcedForEachPrimaryVehicleCategory() {
         assertEquals(60, VehicleCategory.MOTO.minimumFarePkr())
         assertEquals(120, VehicleCategory.RICKSHAW.minimumFarePkr())

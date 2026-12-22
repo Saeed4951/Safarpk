@@ -13,6 +13,13 @@ const DRIVER_UID = "driver_456";
 const OTHER_UID = "other_789";
 const ADMIN_UID = "admin_001";
 const ADMIN_EMAIL = "saeedlkurram@gmail.com";
+const BASE_FARES_PKR = {
+  ECONOMY: 200,
+  AC_RIDE: 280,
+  CITY_TO_CITY: 1200,
+  RICKSHAW: 120,
+  MOTO: 60,
+};
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -82,6 +89,7 @@ function sampleDriverPayload(ownerUid = DRIVER_UID, approved = true) {
     online: true,
     approved,
     blocked: false,
+    kycStatus: approved ? "APPROVED" : "PENDING",
     avatarKey: "avatar_1",
     city: "Peshawar",
     createdAt: now,
@@ -209,6 +217,7 @@ test("Config: signed-in can read, only verified admin can write (spoofed email r
   await assertFails(
     pDb.collection("config").doc("global").set({
       commissionPercent: 10,
+      baseFaresPkr: BASE_FARES_PKR,
       updatedBy: PASSENGER_UID,
       createdAt: now,
       updatedAt: now,
@@ -217,6 +226,7 @@ test("Config: signed-in can read, only verified admin can write (spoofed email r
   await assertFails(
     spoofedAdminDb.collection("config").doc("global").set({
       commissionPercent: 10,
+      baseFaresPkr: BASE_FARES_PKR,
       updatedBy: "spoof_uid",
       createdAt: now,
       updatedAt: now,
@@ -225,6 +235,7 @@ test("Config: signed-in can read, only verified admin can write (spoofed email r
   await assertSucceeds(
     realAdminDb.collection("config").doc("global").set({
       commissionPercent: 10,
+      baseFaresPkr: BASE_FARES_PKR,
       updatedBy: ADMIN_UID,
       createdAt: now,
       updatedAt: now,
@@ -281,14 +292,20 @@ test("Drivers & Private Contact: zero-trust onboarding, CNIC/license PII isolate
     })
   );
   await assertFails(
+    dDb.collection("drivers").doc("drv_pending").update({
+      walletBalancePkr: 5000,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
     dDb.collection("drivers").doc("drv_cheat_trial").set({
       ...pendingDriverPayload,
       freeIntracityLeft: 10,
       freeCityToCityLeft: 10,
     })
   );
-  // Decrementing free trial counter as ride completes succeeds; incrementing back fails
-  await assertSucceeds(
+  // Client-side edits to settlement counters are denied; settlement is atomic with ride completion.
+  await assertFails(
     dDb.collection("drivers").doc("drv_pending").update({
       freeIntracityLeft: 9,
       tripsCount: 1,
@@ -321,12 +338,14 @@ test("Drivers & Private Contact: zero-trust onboarding, CNIC/license PII isolate
   await assertSucceeds(
     realAdminDb.collection("drivers").doc("drv_pending").update({
       approved: true,
+      kycStatus: "APPROVED",
       updatedAt: pastDate(1000),
     })
   );
 
   // Create another unapproved driver to test read isolation
   await assertSucceeds(dDb.collection("drivers").doc("drv_still_pending").set(pendingDriverPayload));
+  await assertFails(dDb.collection("drivers").doc("drv_still_pending").delete());
 
   // Passenger can query approved drivers, NOT unfiltered list, unapproved driver, or private CNIC/license
   await assertSucceeds(pDb.collection("drivers").where("approved", "==", true).get());
@@ -344,9 +363,22 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
   const pDb = testEnv.authenticatedContext(PASSENGER_UID).firestore();
   const dDb = testEnv.authenticatedContext(DRIVER_UID).firestore();
   const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("drivers").doc("drv_1").set({
+      ...sampleDriverPayload(DRIVER_UID, true),
+      freeIntracityLeft: 0,
+      freeCityToCityLeft: 0,
+    });
+  });
 
   // Passenger creates OPEN ride (NO @DocumentId `id` field)
   await assertSucceeds(pDb.collection("rides").doc("ride_1").set(sampleRidePayload()));
+  await assertFails(
+    pDb.collection("rides").doc("ride_1").update({
+      status: "IN_PROGRESS",
+      updatedAt: pastDate(9000),
+    })
+  );
 
   // Extra `id` field rejected
   await assertFails(
@@ -390,6 +422,25 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
       updatedAt: pastDate(1000),
     })
   );
+  // Passenger-controlled ride acceptance must use the configured commission, not an arbitrary value.
+  await assertFails(
+    pDb.collection("rides").doc("ride_1").update({
+      status: "ACCEPTED",
+      acceptedDriverUid: DRIVER_UID,
+      acceptedDriverId: "drv_1",
+      acceptedDriverName: "Tariq Khan",
+      acceptedDriverPlate: "PEW-4821",
+      acceptedDriverModel: "Toyota Corolla GLi (White)",
+      acceptedDriverYear: 2021,
+      acceptedDriverRating: 4.9,
+      acceptedDriverAvatar: "avatar_1",
+      acceptedDriverPhone: "+92 301 5542198",
+      acceptedFarePkr: 450,
+      commissionPkr: 44,
+      startPin: "4829",
+      updatedAt: pastDate(1000),
+    })
+  );
 
   // Passenger accepts bid & sets valid 4-digit startPin
   await assertSucceeds(
@@ -408,6 +459,12 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
       commissionPkr: 45,
       startPin: "4829",
       updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    pDb.collection("rides").doc("ride_1").update({
+      status: "IN_PROGRESS",
+      updatedAt: pastDate(900),
     })
   );
 
@@ -430,15 +487,64 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
   );
   await assertFails(otherDb.collection("ride_messages").where("passengerUid", "==", PASSENGER_UID).get());
 
-  // Driver completes ride -> terminal lock prevents status overwrite, allows passenger rating
   await assertSucceeds(
     dDb.collection("rides").doc("ride_1").update({
-      status: "COMPLETED",
-      acceptedFarePkr: 450,
-      commissionPkr: 45,
-      updatedAt: pastDate(500),
+      status: "ARRIVED",
+      updatedAt: pastDate(700),
     })
   );
+  await assertSucceeds(
+    dDb.collection("rides").doc("ride_1").update({
+      status: "IN_PROGRESS",
+      updatedAt: pastDate(600),
+    })
+  );
+
+  // Drivers cannot edit balances directly; the ride, driver balance and ledger settle atomically.
+  await assertFails(
+    dDb.collection("drivers").doc("drv_1").update({
+      walletBalancePkr: 999999,
+      updatedAt: pastDate(550),
+    })
+  );
+  const settlement = dDb.batch();
+  settlement.update(dDb.collection("rides").doc("ride_1"), {
+    status: "COMPLETED",
+    walletSettled: true,
+    updatedAt: pastDate(500),
+  });
+  settlement.update(dDb.collection("drivers").doc("drv_1"), {
+    walletBalancePkr: 3205,
+    totalCommissionPaidPkr: 4845,
+    tripsCount: 413,
+    freeIntracityLeft: 0,
+    freeCityToCityLeft: 0,
+    lastSettledRideId: "ride_1",
+    online: true,
+    updatedAt: pastDate(500),
+  });
+  const ledger = dDb.collection("users").doc(DRIVER_UID).collection("wallet_transactions");
+  settlement.set(ledger.doc("ride_1_fare"), {
+    driverId: "drv_1",
+    rideId: "ride_1",
+    type: "FARE_EARNED",
+    amountPkr: 450,
+    descriptionEn: "Hayatabad to Saddar",
+    descriptionUr: "Hayatabad to Saddar",
+    createdAt: pastDate(500),
+  });
+  settlement.set(ledger.doc("ride_1_commission"), {
+    driverId: "drv_1",
+    rideId: "ride_1",
+    type: "COMMISSION_DEDUCTED",
+    amountPkr: -45,
+    descriptionEn: "Platform commission",
+    descriptionUr: "Platform commission",
+    createdAt: pastDate(500),
+  });
+  await assertSucceeds(settlement.commit());
+
+  // Completed ride is terminal; ratings remain limited to the ride participants.
   await assertFails(
     dDb.collection("rides").doc("ride_1").update({
       status: "IN_PROGRESS",
@@ -464,6 +570,16 @@ test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & r
       updatedAt: pastDate(50),
     })
   );
+
+  await assertSucceeds(pDb.collection("rides").doc("ride_cancel").set(sampleRidePayload()));
+  await assertSucceeds(
+    pDb.collection("rides").doc("ride_cancel").update({
+      status: "CANCELLED",
+      note: "[Cancelled: Plans changed]",
+      updatedAt: pastDate(40),
+    })
+  );
+  await assertFails(pDb.collection("rides").doc("ride_cancel").delete());
 });
 
 test("Wallet transactions: strictly scoped to owner user subcollection", async () => {
@@ -474,7 +590,7 @@ test("Wallet transactions: strictly scoped to owner user subcollection", async (
   await assertSucceeds(pDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").get());
   await assertFails(otherDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").get());
 
-  await assertSucceeds(
+  await assertFails(
     pDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").doc("tx_1").set({
       driverId: "drv_1",
       rideId: "ride_1",
@@ -485,7 +601,7 @@ test("Wallet transactions: strictly scoped to owner user subcollection", async (
       createdAt: pastDate(1000),
     })
   );
-  // Immutable ledger
+  // Non-admin users cannot mint or alter wallet ledger entries.
   await assertFails(
     pDb.collection("users").doc(PASSENGER_UID).collection("wallet_transactions").doc("tx_1").update({
       amountPkr: 99999,

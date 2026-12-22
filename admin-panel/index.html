@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SafarPK Admin</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17211d;
+      background: #f3f6f4;
+      font-synthesis: none;
+      --green: #086b4d;
+      --green-dark: #064c38;
+      --lime: #d7f36a;
+      --muted: #64736c;
+      --line: #e3eae6;
+      --surface: #fff;
+      --red: #b42318;
+      --amber: #a15c00;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .topbar {
+      position: sticky; top: 0; z-index: 3; display: flex; align-items: center;
+      justify-content: space-between; gap: 16px; padding: 14px max(18px, calc((100vw - 1200px) / 2));
+      color: white; background: var(--green-dark); box-shadow: 0 3px 14px #10231b20;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 18px; font-weight: 850; }
+    .brand-mark {
+      display: grid; width: 38px; height: 38px; place-items: center; border-radius: 12px;
+      color: var(--green-dark); background: var(--lime); font-size: 19px;
+    }
+    .user-box { display: flex; align-items: center; gap: 12px; color: #e5eee9; font-size: 13px; }
+    .user-box span { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    main { width: min(1200px, 100%); margin: auto; padding: 24px 18px 60px; }
+    .welcome { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); letter-spacing: -.04em; }
+    h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+    h3 { margin: 0; font-size: 15px; }
+    p { line-height: 1.55; }
+    .subtle { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .live { display: inline-flex; align-items: center; gap: 7px; color: var(--green); font-size: 12px; font-weight: 750; }
+    .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #1aa56d; box-shadow: 0 0 0 4px #1aa56d20; }
+    .grid { display: grid; gap: 15px; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 18px; }
+    .two-col { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+    .card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 6px 20px #1d382510; }
+    .stat-label { color: var(--muted); font-size: 12px; font-weight: 700; }
+    .stat-value { margin-top: 9px; font-size: 27px; font-weight: 850; letter-spacing: -.04em; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .section-head .subtle { margin: 4px 0 0; font-size: 12px; }
+    .stack { display: grid; gap: 10px; }
+    .item { padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: #fcfdfc; }
+    .item-head { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+    .item-title { font-weight: 800; overflow-wrap: anywhere; }
+    .item-meta { margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+    .pill { display: inline-flex; align-items: center; width: fit-content; padding: 4px 9px; border-radius: 999px; background: #edf2ef; color: #46564e; font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .pill.green { color: #075d42; background: #ddf5e9; }
+    .pill.amber { color: var(--amber); background: #fff1d2; }
+    .pill.red { color: var(--red); background: #fee4e2; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 9px 13px;
+      border: 1px solid transparent; border-radius: 10px; font-weight: 750; font-size: 12px;
+    }
+    .btn.primary { color: #fff; background: var(--green); }
+    .btn.primary:hover { background: #07583f; }
+    .btn.danger { color: var(--red); border-color: #f2c8c5; background: #fff; }
+    .btn.ghost { color: #eaf5ef; border-color: #ffffff55; background: transparent; }
+    .btn.secondary { color: var(--green); border-color: #b9d8ca; background: white; }
+    .btn:disabled { opacity: .55; cursor: wait; }
+    .field { display: grid; gap: 6px; color: #46564e; font-size: 12px; font-weight: 700; }
+    input, textarea {
+      width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid #cfdad4; border-radius: 9px;
+      outline: none; color: #17211d; background: white;
+    }
+    input:focus, textarea:focus { border-color: var(--green); box-shadow: 0 0 0 3px #086b4d1c; }
+    .fare-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+    .inline-form { display: flex; align-items: end; gap: 8px; margin-top: 11px; }
+    .inline-form .field { flex: 1; }
+    .empty { padding: 20px 10px; color: var(--muted); text-align: center; font-size: 13px; }
+    .notice { margin: 0 0 14px; padding: 11px 13px; border: 1px solid #f1d59d; border-radius: 11px; color: #704600; background: #fff8e9; font-size: 12px; line-height: 1.5; }
+    .notice.error { border-color: #f1c5c2; color: #8e1e16; background: #fff1f0; }
+    .hidden { display: none !important; }
+    #signin { width: min(460px, calc(100% - 32px)); margin: 11vh auto; }
+    #signin .card { padding: clamp(22px, 6vw, 34px); }
+    #config-area { margin-top: 14px; }
+    details summary { color: var(--green); font-weight: 750; cursor: pointer; font-size: 13px; }
+    .modal {
+      position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 18px;
+      background: #10191499;
+    }
+    .modal-panel {
+      width: min(620px, 100%); max-height: 88vh; overflow: auto; padding: 20px;
+      border-radius: 18px; background: white; box-shadow: 0 20px 80px #0004;
+    }
+    .doc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .doc { padding: 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .doc img { display: block; width: 100%; height: 160px; margin-top: 7px; border-radius: 6px; object-fit: contain; background: #f1f3f2; }
+    .toast { position: fixed; right: 18px; bottom: 18px; z-index: 8; max-width: min(420px, calc(100vw - 36px)); padding: 12px 15px; border-radius: 11px; color: white; background: #17211d; box-shadow: 0 8px 26px #0003; font-size: 13px; }
+    @media (max-width: 760px) {
+      main { padding: 19px 13px 45px; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .two-col { grid-template-columns: 1fr; }
+      .topbar { padding: 11px 13px; }
+      .user-box span { display: none; }
+      .welcome { align-items: start; flex-direction: column; }
+      .card { padding: 15px; }
+    }
+    @media (max-width: 420px) {
+      .fare-fields { grid-template-columns: 1fr; }
+      .doc-grid { grid-template-columns: 1fr; }
+      .inline-form { align-items: stretch; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar hidden">
+    <div class="brand"><div class="brand-mark">S</div><span>SafarPK <span style="font-weight:500;color:#c6d9cf">Admin</span></span></div>
+    <div class="user-box"><span id="user-email"></span><button id="signout" class="btn ghost">Sign out</button></div>
+  </header>
+
+  <section id="signin">
+    <div class="card">
+      <div class="brand" style="color:var(--green-dark)"><div class="brand-mark">S</div><span>SafarPK Admin</span></div>
+      <h1 style="margin-top:24px">Operations dashboard</h1>
+      <p class="subtle">Sign in with an authorized, verified admin account to view live rides and manage driver applications.</p>
+      <div id="signin-notice" class="notice hidden" style="margin-top:16px"></div>
+      <button id="signin-button" class="btn primary" style="width:100%;margin-top:14px">Continue with Google</button>
+      <details id="config-area">
+        <summary>Set up Firebase web configuration</summary>
+        <p class="subtle">Register a Web app in Firebase Console → Project settings → General, then paste its public web config below. Admin authorization is still enforced by Firestore Rules.</p>
+        <label class="field" for="firebase-config">Firebase web config JSON</label>
+        <textarea id="firebase-config" rows="7" spellcheck="false" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+        <button id="save-config" class="btn secondary" style="margin-top:9px">Save config on this device</button>
+      </details>
+    </div>
+  </section>
+
+  <main id="dashboard" class="hidden">
+    <div id="page-notice" class="notice hidden" role="status"></div>
+    <section class="welcome">
+      <div>
+        <h1>Operations overview</h1>
+        <p class="subtle">Live driver availability, active bookings, applications, and platform settings.</p>
+      </div>
+      <div class="live">Live Firestore updates</div>
+    </section>
+
+    <section class="grid stats" aria-label="Live platform metrics">
+      <article class="card"><div class="stat-label">Online approved drivers</div><div id="stat-online" class="stat-value">—</div></article>
+      <article class="card"><div class="stat-label">Active rides</div><div id="stat-rides" class="stat-value">—</div></article>
+      <article class="card"><div class="stat-label">Pending KYC applications</div><div id="stat-kyc" class="stat-value">—</div></article>
+      <article class="card"><div class="stat-label">Approved drivers</div><div id="stat-approved" class="stat-value">—</div></article>
+    </section>
+
+    <section class="grid two-col">
+      <article class="card">
+        <div class="section-head"><div><h2>Live online drivers</h2><p class="subtle">Approved, unblocked and currently online</p></div><span id="driver-count" class="pill">0</span></div>
+        <div id="online-drivers" class="stack"><div class="empty">Connecting…</div></div>
+      </article>
+      <article class="card">
+        <div class="section-head"><div><h2>Active rides</h2><p class="subtle">Open requests and trips in progress</p></div><span id="ride-count" class="pill">0</span></div>
+        <div id="active-rides" class="stack"><div class="empty">Connecting…</div></div>
+      </article>
+    </section>
+
+    <section class="grid two-col" style="margin-top:15px">
+      <article class="card">
+        <div class="section-head"><div><h2>Driver KYC applications</h2><p class="subtle">Review submitted identity and vehicle documents</p></div><span id="pending-count" class="pill amber">0 pending</span></div>
+        <div id="pending-drivers" class="stack"><div class="empty">No pending applications</div></div>
+      </article>
+      <article class="card">
+        <div class="section-head"><div><h2>Commission & base fares</h2><p class="subtle">Changes update live fare recommendations; the base fare is combined with the existing distance rate.</p></div></div>
+        <label class="field" for="commission">Platform commission (%)</label>
+        <input id="commission" type="number" min="1" max="35" step="1" value="10">
+        <div class="fare-fields">
+          <label class="field">Mini Car — base fare (PKR)<input id="fare-ECONOMY" type="number" min="200" max="100000" step="10" value="200"></label>
+          <label class="field">Comfort A/C — base fare (PKR)<input id="fare-AC_RIDE" type="number" min="280" max="100000" step="10" value="280"></label>
+          <label class="field">City to City — base fare (PKR)<input id="fare-CITY_TO_CITY" type="number" min="500" max="100000" step="50" value="1200"></label>
+          <label class="field">Rickshaw — base fare (PKR)<input id="fare-RICKSHAW" type="number" min="120" max="100000" step="10" value="120"></label>
+          <label class="field">Bike — base fare (PKR)<input id="fare-MOTO" type="number" min="60" max="100000" step="10" value="60"></label>
+        </div>
+        <button id="save-settings" class="btn primary">Save pricing settings</button>
+        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+        <h3>Recharge driver wallet</h3>
+        <p class="subtle">Add a PKR credit and record it in the driver's wallet ledger.</p>
+        <div class="inline-form">
+          <label class="field" for="wallet-driver">Driver<select id="wallet-driver" style="width:100%;padding:10px;border:1px solid #cfdad4;border-radius:9px;background:#fff;color:#17211d"><option value="">Select a driver</option></select></label>
+          <label class="field" for="wallet-amount">Amount (PKR)<input id="wallet-amount" type="number" min="1" max="100000" step="1" placeholder="e.g. 2000"></label>
+          <button id="recharge-wallet" class="btn secondary">Recharge</button>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div id="kyc-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <div class="section-head"><div><h2 id="modal-title">Driver application</h2><p id="modal-subtitle" class="subtle"></p></div><button id="close-modal" class="btn secondary">Close</button></div>
+      <div id="driver-details" class="item-meta"></div>
+      <div id="kyc-documents" class="doc-grid"><div class="empty">Loading protected documents…</div></div>
+      <div id="kyc-actions" class="actions"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import {
+      getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+    import {
+      collection, doc, getDoc, getFirestore, onSnapshot, runTransaction,
+      serverTimestamp, updateDoc
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const ADMIN_EMAIL = "saeedlkurram@gmail.com";
+    const DATABASE_ID = "ai-studio-android-safarpk-ba6639c3-7cad-4dde-afc0-743230d1bd29";
+    const DEFAULT_FARES = { ECONOMY: 200, AC_RIDE: 280, CITY_TO_CITY: 1200, RICKSHAW: 120, MOTO: 60 };
+    const MIN_FARES = { ECONOMY: 200, AC_RIDE: 280, CITY_TO_CITY: 500, RICKSHAW: 120, MOTO: 60 };
+    const ACTIVE_STATUSES = new Set(["OPEN", "ACCEPTED", "ARRIVED", "IN_PROGRESS"]);
+    const $ = (id) => document.getElementById(id);
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+
+    let app;
+    let auth;
+    let db;
+    let currentUser = null;
+    let drivers = [];
+    let rides = [];
+    let stopLive = [];
+    let toastTimer;
+
+    function showNotice(message, error = false) {
+      const notice = $("page-notice");
+      notice.textContent = message;
+      notice.classList.toggle("error", error);
+      notice.classList.remove("hidden");
+    }
+
+    function showToast(message) {
+      $("toast").textContent = message;
+      $("toast").classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 3600);
+    }
+
+    function clearLiveSubscriptions() {
+      stopLive.forEach((unsubscribe) => unsubscribe());
+      stopLive = [];
+    }
+
+    function loadFirebaseConfig() {
+      const raw = localStorage.getItem("safarpk.firebase.webConfig");
+      if (!raw) return null;
+      try {
+        const config = JSON.parse(raw);
+        if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) return null;
+        return config;
+      } catch {
+        return null;
+      }
+    }
+
+    function initFirebase(config) {
+      app = initializeApp(config);
+      auth = getAuth(app);
+      db = getFirestore(app, DATABASE_ID);
+    }
+
+    function driverStatus(driver) {
+      if (driver.approved === true) return "APPROVED";
+      if (driver.kycStatus === "REJECTED") return "REJECTED";
+      if (driver.blocked === true) return "BLOCKED";
+      return "PENDING";
+    }
+
+    function updateDashboard() {
+      const online = drivers.filter((driver) => driver.online && driver.approved && !driver.blocked);
+      const pending = drivers.filter((driver) => driverStatus(driver) === "PENDING");
+      const approved = drivers.filter((driver) => driver.approved && !driver.blocked);
+      const activeRides = rides.filter((ride) => ACTIVE_STATUSES.has(ride.status));
+      $("stat-online").textContent = online.length;
+      $("stat-rides").textContent = activeRides.length;
+      $("stat-kyc").textContent = pending.length;
+      $("stat-approved").textContent = approved.length;
+      $("driver-count").textContent = `${online.length} online`;
+      $("ride-count").textContent = `${activeRides.length} active`;
+      $("pending-count").textContent = `${pending.length} pending`;
+
+      $("online-drivers").innerHTML = online.length ? online.map((driver) => `
+        <div class="item">
+          <div class="item-head"><div class="item-title">${esc(driver.name || "Driver")}</div><span class="pill green">ONLINE</span></div>
+          <div class="item-meta">${esc(driver.vehicleModel)} · ${esc(driver.vehiclePlate)}<br>${esc(driver.city || "—")} · Wallet Rs ${Number(driver.walletBalancePkr || 0).toLocaleString()}</div>
+        </div>`).join("") : '<div class="empty">No approved drivers are online.</div>';
+
+      $("active-rides").innerHTML = activeRides.length ? activeRides.slice(0, 50).map((ride) => `
+        <div class="item">
+          <div class="item-head"><div class="item-title">${esc(ride.pickupArea || "Pickup")} → ${esc(ride.dropoffArea || "Drop-off")}</div><span class="pill ${ride.status === "OPEN" ? "amber" : "green"}">${esc(ride.status)}</span></div>
+          <div class="item-meta">${esc(ride.passengerName || "Passenger")} · ${esc(ride.city || "—")}<br>Offer Rs ${Number(ride.acceptedFarePkr || ride.offeredFarePkr || 0).toLocaleString()}${ride.acceptedDriverName ? ` · Driver ${esc(ride.acceptedDriverName)}` : ""}</div>
+        </div>`).join("") : '<div class="empty">No active rides right now.</div>';
+
+      $("pending-drivers").innerHTML = pending.length ? pending.slice(0, 40).map((driver) => `
+        <div class="item">
+          <div class="item-head"><div class="item-title">${esc(driver.name || "Driver")}</div><span class="pill amber">PENDING ADMIN APPROVAL</span></div>
+          <div class="item-meta">${esc(driver.vehicleModel)} · ${esc(driver.vehiclePlate)}<br>${esc(driver.city || "—")} · ${esc(driver.vehicleCategory || "")}</div>
+          <div class="actions"><button class="btn secondary" data-review="${esc(driver.id)}">Review KYC</button></div>
+        </div>`).join("") : '<div class="empty">No pending applications.</div>';
+
+      $("wallet-driver").innerHTML = '<option value="">Select a driver</option>' + drivers
+        .filter((driver) => !driver.blocked)
+        .map((driver) => `<option value="${esc(driver.id)}">${esc(driver.name)} · Rs ${Number(driver.walletBalancePkr || 0).toLocaleString()}</option>`)
+        .join("");
+    }
+
+    async function startDashboard(user) {
+      clearLiveSubscriptions();
+      currentUser = user;
+      $("signin").classList.add("hidden");
+      $("dashboard").classList.remove("hidden");
+      $("topbar").classList.remove("hidden");
+      $("user-email").textContent = user.email || user.displayName || "Admin";
+      try {
+        const adminMarker = await getDoc(doc(db, "admins", user.uid));
+        const verifiedOwner = user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL;
+        if (!adminMarker.exists() && !verifiedOwner) {
+          await signOut(auth);
+          $("signin").classList.remove("hidden");
+          $("dashboard").classList.add("hidden");
+          $("topbar").classList.add("hidden");
+          $("signin-notice").textContent = "This account is not authorized as a SafarPK administrator.";
+          $("signin-notice").classList.add("error");
+          $("signin-notice").classList.remove("hidden");
+          return;
+        }
+        $("signin-notice").classList.add("hidden");
+        $("page-notice").classList.add("hidden");
+        stopLive.push(onSnapshot(collection(db, "drivers"), (snapshot) => {
+          drivers = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }));
+          updateDashboard();
+        }, (error) => showNotice(`Could not load drivers: ${error.message}`, true)));
+        stopLive.push(onSnapshot(collection(db, "rides"), (snapshot) => {
+          rides = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }))
+            .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+          updateDashboard();
+        }, (error) => showNotice(`Could not load rides: ${error.message}`, true)));
+        stopLive.push(onSnapshot(doc(db, "config", "global"), (snapshot) => {
+          const settings = snapshot.data() || {};
+          $("commission").value = settings.commissionPercent ?? 10;
+          const fares = { ...DEFAULT_FARES, ...(settings.baseFaresPkr || {}) };
+          Object.keys(DEFAULT_FARES).forEach((category) => {
+            $(`fare-${category}`).value = fares[category];
+          });
+        }, (error) => showNotice(`Could not load pricing settings: ${error.message}`, true)));
+      } catch (error) {
+        showNotice(`Admin access check failed: ${error.message}`, true);
+      }
+    }
+
+    async function reviewDriver(driverId) {
+      const driver = drivers.find((item) => item.id === driverId);
+      if (!driver) return;
+      $("modal-title").textContent = `KYC · ${driver.name || "Driver"}`;
+      $("modal-subtitle").textContent = `${driver.vehicleModel || "Vehicle"} · ${driver.vehiclePlate || "No plate"} · ${driver.city || ""}`;
+      $("driver-details").textContent = `Category: ${driver.vehicleCategory || "—"} · Year: ${driver.vehicleYear || "—"} · Current status: ${driverStatus(driver)}`;
+      $("kyc-documents").innerHTML = '<div class="empty">Loading protected documents…</div>';
+      $("kyc-actions").innerHTML = "";
+      $("kyc-modal").classList.remove("hidden");
+      try {
+        const snap = await getDoc(doc(db, "drivers", driverId, "private", "contact"));
+        const privateData = snap.exists() ? snap.data() : {};
+        const docNames = [
+          ["Selfie", "selfieBase64"],
+          ["CNIC front", "cnicFrontBase64"],
+          ["CNIC back", "cnicBackBase64"],
+          ["Driving license", "drivingLicenseBase64"],
+          ["Vehicle photo", "vehiclePhotoBase64"]
+        ];
+        const docs = docNames.filter(([, field]) => privateData[field]);
+        $("kyc-documents").innerHTML = docs.length ? docs.map(([label, field]) => {
+          const source = String(privateData[field]);
+          const imageUrl = source.startsWith("data:image/") ? source : `data:image/jpeg;base64,${source}`;
+          return `<div class="doc">${esc(label)}<img src="${esc(imageUrl)}" alt="${esc(label)}"></div>`;
+        }).join("") : '<div class="empty">No submitted images are available.</div>';
+        $("driver-details").textContent += ` · Phone: ${privateData.phone || "—"} · CNIC: ${privateData.cnicNumber || "—"} · License: ${privateData.licenseNumber || "—"}`;
+        if (driverStatus(driver) === "PENDING") {
+          $("kyc-actions").innerHTML = '<button id="approve-driver" class="btn primary">Approve application</button><button id="reject-driver" class="btn danger">Reject application</button>';
+          $("approve-driver").addEventListener("click", () => decideKyc(driverId, true));
+          $("reject-driver").addEventListener("click", () => decideKyc(driverId, false));
+        }
+      } catch (error) {
+        $("kyc-documents").innerHTML = `<div class="notice error">Could not load private KYC records: ${esc(error.message)}</div>`;
+      }
+    }
+
+    async function decideKyc(driverId, approve) {
+      try {
+        const changes = approve
+          ? { approved: true, blocked: false, kycStatus: "APPROVED", updatedAt: serverTimestamp() }
+          : { approved: false, online: false, kycStatus: "REJECTED", updatedAt: serverTimestamp() };
+        await updateDoc(doc(db, "drivers", driverId), changes);
+        $("kyc-modal").classList.add("hidden");
+        showToast(approve ? "Driver application approved." : "Driver application rejected.");
+      } catch (error) {
+        showNotice(`Could not update KYC status: ${error.message}`, true);
+      }
+    }
+
+    $("signin-button").addEventListener("click", async () => {
+      if (!auth) {
+        $("signin-notice").textContent = "Configure the Firebase web app above before signing in.";
+        $("signin-notice").classList.remove("hidden");
+        return;
+      }
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (error) {
+        $("signin-notice").textContent = `Sign-in failed: ${error.message}`;
+        $("signin-notice").classList.add("error");
+        $("signin-notice").classList.remove("hidden");
+      }
+    });
+
+    $("save-config").addEventListener("click", () => {
+      try {
+        const config = JSON.parse($("firebase-config").value);
+        if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) {
+          throw new Error("apiKey, authDomain, projectId, and appId are required.");
+        }
+        localStorage.setItem("safarpk.firebase.webConfig", JSON.stringify(config));
+        location.reload();
+      } catch (error) {
+        $("signin-notice").textContent = `Invalid Firebase config: ${error.message}`;
+        $("signin-notice").classList.add("error");
+        $("signin-notice").classList.remove("hidden");
+      }
+    });
+
+    $("signout").addEventListener("click", () => signOut(auth));
+    $("close-modal").addEventListener("click", () => $("kyc-modal").classList.add("hidden"));
+    $("kyc-modal").addEventListener("click", (event) => {
+      if (event.target === $("kyc-modal")) $("kyc-modal").classList.add("hidden");
+    });
+    $("pending-drivers").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-review]");
+      if (button) reviewDriver(button.dataset.review);
+    });
+
+    $("save-settings").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      const commissionPercent = Number($("commission").value);
+      const baseFaresPkr = Object.fromEntries(Object.keys(DEFAULT_FARES).map((category) => [
+        category, Number($(`fare-${category}`).value)
+      ]));
+      if (!Number.isInteger(commissionPercent) || commissionPercent < 1 || commissionPercent > 35) {
+        showNotice("Commission must be a whole number between 1% and 35%.", true);
+        return;
+      }
+      for (const [category, fare] of Object.entries(baseFaresPkr)) {
+        if (!Number.isInteger(fare) || fare < MIN_FARES[category] || fare > 100000) {
+          showNotice(`${category} base fare must be a whole PKR amount from ${MIN_FARES[category]} to 100,000.`, true);
+          return;
+        }
+      }
+      button.disabled = true;
+      try {
+        const configRef = doc(db, "config", "global");
+        const current = await getDoc(configRef);
+        const payload = {
+          commissionPercent,
+          baseFaresPkr,
+          updatedBy: currentUser.uid,
+          updatedAt: serverTimestamp()
+        };
+        if (current.exists()) await updateDoc(configRef, payload);
+        else await runTransaction(db, async (transaction) => {
+          transaction.set(configRef, { ...payload, createdAt: serverTimestamp() });
+        });
+        showToast("Commission and base fares saved.");
+      } catch (error) {
+        showNotice(`Could not save pricing: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $("recharge-wallet").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      const driverId = $("wallet-driver").value;
+      const amountPkr = Number($("wallet-amount").value);
+      const driver = drivers.find((item) => item.id === driverId);
+      if (!driver || !Number.isInteger(amountPkr) || amountPkr < 1 || amountPkr > 100000) {
+        showNotice("Choose a driver and enter a whole-number recharge from Rs 1 to Rs 100,000.", true);
+        return;
+      }
+      button.disabled = true;
+      try {
+        await runTransaction(db, async (transaction) => {
+          const driverRef = doc(db, "drivers", driverId);
+          const driverSnap = await transaction.get(driverRef);
+          if (!driverSnap.exists()) throw new Error("Driver record no longer exists.");
+          const balance = Number(driverSnap.data().walletBalancePkr || 0);
+          if (balance + amountPkr > 10000000) throw new Error("The new balance exceeds the allowed limit.");
+          transaction.update(driverRef, {
+            walletBalancePkr: balance + amountPkr,
+            updatedAt: serverTimestamp()
+          });
+          const ledgerRef = doc(collection(db, "users", driverSnap.data().ownerUid, "wallet_transactions"));
+          transaction.set(ledgerRef, {
+            driverId,
+            type: "TOP_UP",
+            amountPkr,
+            descriptionEn: `Admin wallet recharge (+Rs ${amountPkr})`,
+            descriptionUr: `ایڈمن والیٹ ریچارج (+Rs ${amountPkr})`,
+            createdAt: serverTimestamp()
+          });
+        });
+        $("wallet-amount").value = "";
+        showToast(`Wallet recharged by Rs ${amountPkr.toLocaleString()}.`);
+      } catch (error) {
+        showNotice(`Wallet recharge failed: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    const savedConfig = loadFirebaseConfig();
+    if (savedConfig) {
+      try {
+        initFirebase(savedConfig);
+        onAuthStateChanged(auth, (user) => {
+          if (user) startDashboard(user);
+          else {
+            clearLiveSubscriptions();
+            currentUser = null;
+            $("dashboard").classList.add("hidden");
+            $("topbar").classList.add("hidden");
+            $("signin").classList.remove("hidden");
+          }
+        });
+      } catch (error) {
+        $("signin-notice").textContent = `Firebase could not initialize: ${error.message}`;
+        $("signin-notice").classList.add("error");
+        $("signin-notice").classList.remove("hidden");
+      }
+    }
+  </script>
+</body>
+</html>

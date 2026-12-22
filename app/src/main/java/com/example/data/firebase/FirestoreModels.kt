@@ -33,6 +33,7 @@ data class UserProfileDoc(
 data class AppConfigDoc(
     @DocumentId val id: String = "",
     val commissionPercent: Long = 10L,
+    val baseFaresPkr: Map<String, Long> = emptyMap(),
     val updatedBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -55,10 +56,12 @@ data class DriverDoc(
     val online: Boolean = false,
     val approved: Boolean = false,
     val blocked: Boolean = false,
+    val kycStatus: String = "PENDING",
     val avatarKey: String = "avatar_1",
     val city: String = "Peshawar",
     val freeIntracityLeft: Long = 10L,
     val freeCityToCityLeft: Long = 3L,
+    val lastSettledRideId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -229,6 +232,11 @@ fun toAppConfigEntity(user: UserProfileDoc?, globalConfig: AppConfigDoc?): AppCo
     AppConfigEntity(
         id = 1,
         commissionPercent = (globalConfig?.commissionPercent ?: 10L).toInt().coerceIn(1, 35),
+        economyBaseFarePkr = (globalConfig?.baseFaresPkr?.get("ECONOMY") ?: 200L).toInt().coerceIn(200, 100000),
+        acRideBaseFarePkr = (globalConfig?.baseFaresPkr?.get("AC_RIDE") ?: 280L).toInt().coerceIn(280, 100000),
+        cityToCityBaseFarePkr = (globalConfig?.baseFaresPkr?.get("CITY_TO_CITY") ?: 1200L).toInt().coerceIn(500, 100000),
+        rickshawBaseFarePkr = (globalConfig?.baseFaresPkr?.get("RICKSHAW") ?: 120L).toInt().coerceIn(120, 100000),
+        motoBaseFarePkr = (globalConfig?.baseFaresPkr?.get("MOTO") ?: 60L).toInt().coerceIn(60, 100000),
         activeLanguage = user?.activeLanguage?.takeIf { it == "ur" || it == "en" } ?: "en",
         isDarkMode = user?.darkMode ?: false
     )

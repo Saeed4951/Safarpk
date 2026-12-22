@@ -254,6 +254,7 @@ private fun AuthenticatedSafarApp(
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val drivers by viewModel.drivers.collectAsStateWithLifecycle()
     val allRides by viewModel.allRides.collectAsStateWithLifecycle()
+    val sessionRideId by viewModel.sessionRideId.collectAsStateWithLifecycle()
     val cancelledRideIds by viewModel.cancelledRideIds.collectAsStateWithLifecycle()
     val openRides by viewModel.openRides.collectAsStateWithLifecycle()
     val allBids by viewModel.allBids.collectAsStateWithLifecycle()
@@ -545,6 +546,7 @@ private fun AuthenticatedSafarApp(
                         draft = draft,
                         drivers = drivers,
                         rides = allRides,
+                        sessionRideId = sessionRideId,
                         cancelledRideIds = cancelledRideIds,
                         allBids = allBids,
                         allMessages = allMessages,
@@ -566,7 +568,6 @@ private fun AuthenticatedSafarApp(
                         onAcceptBid = viewModel::acceptBid,
                         onDeclineBid = viewModel::declineBid,
                         onCancelRide = viewModel::cancelRide,
-                        onCompleteRide = { id -> viewModel.advanceRide(id, RideStatus.COMPLETED) },
                         onRateRide = viewModel::rateCompletedRide,
                         onBookAgain = { ride ->
                             viewModel.loadRideIntoDraft(ride)

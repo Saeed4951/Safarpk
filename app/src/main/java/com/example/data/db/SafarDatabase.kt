@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
         WalletTransactionEntity::class,
         RideMessageEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class SafarDatabase : RoomDatabase() {

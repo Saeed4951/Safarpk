@@ -51,6 +51,7 @@ data class BookingDraft(
     val note: String = "",
     val promoCode: String = "",
     val discountPkr: Int = 0,
+    val baseFareOverridesPkr: Map<String, Int> = emptyMap(),
     val liveRoute: OsrmRouteResult? = null,
     val isLoadingRoute: Boolean = false
 ) {
@@ -59,7 +60,13 @@ data class BookingDraft(
         else liveRoute?.distanceKm ?: PeshawarData.distanceBetween(pickup, dropoff)
 
     val recommendedFarePkr: Int
-        get() = maxOf(selectedCategory.estimateFare(distanceKm), minFarePkr)
+        get() = maxOf(
+            selectedCategory.estimateFare(
+                distanceKm,
+                baseFareOverridesPkr[selectedCategory.canonicalPrimary().id]
+            ),
+            minFarePkr
+        )
 
     val minFarePkr: Int
         get() = selectedCategory.minimumFarePkr(isCityToCity)
@@ -122,11 +129,15 @@ class SafarViewModel(
     private val _cancelledRideIds = MutableStateFlow<Set<Long>>(emptySet())
     val cancelledRideIds: StateFlow<Set<Long>> = _cancelledRideIds.asStateFlow()
 
+    private val _sessionRideId = MutableStateFlow<Long?>(null)
+    val sessionRideId: StateFlow<Long?> = _sessionRideId.asStateFlow()
+
     private val _alertBanner = MutableStateFlow<InAppAlertBanner?>(null)
     val alertBanner: StateFlow<InAppAlertBanner?> = _alertBanner.asStateFlow()
 
     private var routeFetchJob: Job? = null
     private var bannerDismissJob: Job? = null
+    private var isCreatingRide = false
 
     fun showAlertBanner(title: String, subtitle: String, kind: String = "INFO") {
         bannerDismissJob?.cancel()
@@ -265,6 +276,27 @@ class SafarViewModel(
 
     init {
         _draft.update { it.copy(offeredFarePkr = it.recommendedFarePkr) }
+        viewModelScope.launch {
+            config.collect { appConfig ->
+                _draft.update {
+                    val overrides = mapOf(
+                        "ECONOMY" to appConfig.economyBaseFarePkr,
+                        "AC_RIDE" to appConfig.acRideBaseFarePkr,
+                        "CITY_TO_CITY" to appConfig.cityToCityBaseFarePkr,
+                        "RICKSHAW" to appConfig.rickshawBaseFarePkr,
+                        "MOTO" to appConfig.motoBaseFarePkr
+                    )
+                    val updated = it.copy(baseFareOverridesPkr = overrides)
+                    updated.copy(
+                        offeredFarePkr = if (it.offeredFarePkr == it.recommendedFarePkr) {
+                            updated.recommendedFarePkr
+                        } else {
+                            it.offeredFarePkr.coerceAtLeast(updated.minFarePkr)
+                        }
+                    )
+                }
+            }
+        }
         refreshLiveRoadRoute()
         viewModelScope.launch {
             repository.ensureUserAndSeeded(
@@ -707,6 +739,7 @@ class SafarViewModel(
 
     // Passenger Actions
     fun requestRide() {
+        if (isCreatingRide) return
         val d = _draft.value
         val s = _session.value
         val isUr = config.value.activeLanguage == "ur"
@@ -738,43 +771,51 @@ class SafarViewModel(
         } else {
             d.activeCity.ifBlank { PakistanData.detectCityForCoordinates(d.pickup.lat, d.pickup.lon) }
         }
-        viewModelScope.launch {
-            val hasAssignedActiveRide = allRides.value.any {
-                it.id !in _cancelledRideIds.value &&
-                    it.status in setOf(
+        val currentRideId = _sessionRideId.value
+        val currentSessionRide = allRides.value.firstOrNull { it.id == currentRideId }
+        val hasActiveSessionRide = currentRideId != null &&
+            currentRideId !in _cancelledRideIds.value &&
+            (currentSessionRide == null || currentSessionRide.status in setOf(
+                        RideStatus.OPEN.name,
                         RideStatus.ACCEPTED.name,
                         RideStatus.ARRIVED.name,
                         RideStatus.IN_PROGRESS.name
-                    )
-            }
-            if (hasAssignedActiveRide) {
-                showToast(
-                    if (isUr) "پہلے موجودہ سفر مکمل یا منسوخ کریں"
-                    else "Please complete or cancel your active ride first"
-                )
-                return@launch
-            }
+                    ))
+        if (hasActiveSessionRide) {
+            showToast(
+                if (isUr) "پہلے موجودہ سفر مکمل یا منسوخ کریں"
+                else "Please complete or cancel your active ride first"
+            )
+            return
+        }
 
-            repository.createRideRequest(
-                passengerName = s.userName,
-                passengerPhone = s.phoneNumber,
-                pickupEn = if (d.isCityToCity) d.cityRoute.fromEn else d.pickup.nameEn,
-                pickupUr = if (d.isCityToCity) d.cityRoute.fromUr else d.pickup.nameUr,
-                dropoffEn = if (d.isCityToCity) d.cityRoute.toEn else d.dropoff.nameEn,
-                dropoffUr = if (d.isCityToCity) d.cityRoute.toUr else d.dropoff.nameUr,
-                distanceKm = d.distanceKm,
-                isCityToCity = d.isCityToCity,
-                category = d.selectedCategory,
-                offeredFarePkr = d.finalOfferPkr,
-                recommendedFarePkr = d.recommendedFarePkr,
-                paymentMethod = d.paymentMethod.name,
-                note = appliedNote,
-                city = rideCity
-            ).onSuccess {
-                _draft.update { it.copy(note = "", promoCode = "", discountPkr = 0) }
-                showToast(if (isUr) "درخواست لائیو ڈرائیورز کو بھیج دی گئی!" else "Ride live in Driver Mode!")
-            }.onFailure {
-                showToast(if (isUr) "درخواست بھیجنے میں مسئلہ آیا، دوبارہ کوشش کریں" else "Could not create ride. Please try again.")
+        isCreatingRide = true
+        viewModelScope.launch {
+            try {
+                repository.createRideRequest(
+                    passengerName = s.userName,
+                    passengerPhone = s.phoneNumber,
+                    pickupEn = if (d.isCityToCity) d.cityRoute.fromEn else d.pickup.nameEn,
+                    pickupUr = if (d.isCityToCity) d.cityRoute.fromUr else d.pickup.nameUr,
+                    dropoffEn = if (d.isCityToCity) d.cityRoute.toEn else d.dropoff.nameEn,
+                    dropoffUr = if (d.isCityToCity) d.cityRoute.toUr else d.dropoff.nameUr,
+                    distanceKm = d.distanceKm,
+                    isCityToCity = d.isCityToCity,
+                    category = d.selectedCategory,
+                    offeredFarePkr = d.finalOfferPkr,
+                    recommendedFarePkr = d.recommendedFarePkr,
+                    paymentMethod = d.paymentMethod.name,
+                    note = appliedNote,
+                    city = rideCity
+                ).onSuccess { rideId ->
+                    _sessionRideId.value = rideId
+                    _draft.update { it.copy(note = "", promoCode = "", discountPkr = 0) }
+                    showToast(if (isUr) "درخواست لائیو ڈرائیورز کو بھیج دی گئی!" else "Ride live in Driver Mode!")
+                }.onFailure {
+                    showToast(if (isUr) "درخواست بھیجنے میں مسئلہ آیا، دوبارہ کوشش کریں" else "Could not create ride. Please try again.")
+                }
+            } finally {
+                isCreatingRide = false
             }
         }
     }
@@ -799,10 +840,11 @@ class SafarViewModel(
 
     fun cancelRide(rideId: Long, reason: String = "") {
         val isUr = config.value.activeLanguage == "ur"
-        _cancelledRideIds.update { it + rideId }
         viewModelScope.launch {
             repository.cancelRide(rideId, reason)
                 .onSuccess {
+                    _cancelledRideIds.update { it + rideId }
+                    if (_sessionRideId.value == rideId) _sessionRideId.value = null
                     showToast(if (isUr) "سفر منسوخ ہو گیا" else "Ride cancelled")
                 }
                 .onFailure {
@@ -813,9 +855,8 @@ class SafarViewModel(
 
     fun advanceRide(rideId: Long, status: RideStatus) {
         val isUr = config.value.activeLanguage == "ur"
-        val comm = config.value.commissionPercent
         viewModelScope.launch {
-            repository.advanceRideStatus(rideId, status, comm)
+            repository.advanceRideStatus(rideId, status)
                 .onSuccess {
                     if (status == RideStatus.COMPLETED) {
                         showToast(

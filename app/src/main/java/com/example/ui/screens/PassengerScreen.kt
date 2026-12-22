@@ -161,6 +161,7 @@ fun PassengerScreen(
     draft: BookingDraft,
     drivers: List<DriverEntity>,
     rides: List<RideRequestEntity>,
+    sessionRideId: Long? = null,
     cancelledRideIds: Set<Long> = emptySet(),
     allBids: List<BidEntity>,
     allMessages: List<RideMessageEntity>,
@@ -182,7 +183,6 @@ fun PassengerScreen(
     onAcceptBid: (BidEntity) -> Unit,
     onDeclineBid: (Long) -> Unit,
     onCancelRide: (Long, String) -> Unit,
-    onCompleteRide: (Long) -> Unit,
     onRateRide: (Long, Int) -> Unit,
     onBookAgain: (RideRequestEntity) -> Unit,
     onSendMessage: (Long, String) -> Unit,
@@ -321,18 +321,23 @@ fun PassengerScreen(
         return
     }
 
-    val staleSearchCutoff = System.currentTimeMillis() - 15 * 60 * 1000L
-    val activeRide = rides.firstOrNull { ride ->
-        ride.id !in cancelledRideIds && when (ride.status) {
-            RideStatus.OPEN.name -> ride.createdAt >= staleSearchCutoff
-            RideStatus.ACCEPTED.name,
-            RideStatus.ARRIVED.name,
-            RideStatus.IN_PROGRESS.name -> true
-            else -> false
+    val activeRide = sessionRideId
+        ?.let { currentRideId -> rides.firstOrNull { it.id == currentRideId } }
+        ?.takeIf { ride ->
+            ride.id !in cancelledRideIds && ride.status in setOf(
+                RideStatus.OPEN.name,
+                RideStatus.ACCEPTED.name,
+                RideStatus.ARRIVED.name,
+                RideStatus.IN_PROGRESS.name
+            )
         }
-    }
     val unratedCompletedRide = if (activeRide == null) {
-        rides.firstOrNull { it.status == RideStatus.COMPLETED.name && it.passengerRating == 0 && it.acceptedDriverId != null }
+        rides.firstOrNull {
+            it.id == sessionRideId &&
+                it.status == RideStatus.COMPLETED.name &&
+                it.passengerRating == 0 &&
+                it.acceptedDriverId != null
+        }
     } else null
 
     val incomingBids = remember(activeRide, allBids) {
@@ -556,7 +561,6 @@ fun PassengerScreen(
                         },
                         onOpenChat = { showChatSheet = true },
                         onOpenSafety = { showSafetySheet = true },
-                        onComplete = { onCompleteRide(activeRide.id) },
                         onCancel = { cancelTargetRideId = activeRide.id }
                     )
                 }
@@ -1983,7 +1987,11 @@ private fun WaitingAndBidsCard(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
                 ) {
-                    Text(strings.cancelRequest, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (strings.isUrdu) "سفر منسوخ کریں" else "Cancel Ride",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
@@ -2204,7 +2212,6 @@ private fun ActiveRideTrackingCard(
     onViewProfile: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenSafety: () -> Unit,
-    onComplete: () -> Unit,
     onCancel: () -> Unit
 ) {
     val quickChatLabel = if (strings.isUrdu) "فوری چیٹ" else "Quick Chat"
@@ -2547,21 +2554,16 @@ private fun ActiveRideTrackingCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onCancel,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("cancel_active_ride_button"),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(strings.cancelRequest)
-                }
-                Button(
-                    onClick = onComplete,
-                    modifier = Modifier.weight(1f).testTag("passenger_complete_ride"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SafarLime,
-                        contentColor = SafarLimeInk
+                    Text(
+                        if (strings.isUrdu) "سفر منسوخ کریں" else "Cancel Ride",
+                        fontWeight = FontWeight.Bold
                     )
-                ) {
-                    Text(strings.completeAndPay, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

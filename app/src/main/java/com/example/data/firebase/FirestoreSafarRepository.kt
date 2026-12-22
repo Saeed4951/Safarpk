@@ -29,6 +29,14 @@ import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+private fun defaultBaseFaresPkr(): Map<String, Long> = mapOf(
+    "ECONOMY" to 200L,
+    "AC_RIDE" to 280L,
+    "CITY_TO_CITY" to 1200L,
+    "RICKSHAW" to 120L,
+    "MOTO" to 60L
+)
+
 /**
  * Thread-safe bidirectional mapping between Firestore String doc IDs and Long UI IDs
  * so existing Compose screens and test tags continue working with zero collisions.
@@ -371,6 +379,7 @@ class FirestoreSafarRepository(
                     configRef.set(
                         mapOf(
                             "commissionPercent" to PeshawarData.INTRACITY_COMMISSION_PERCENT.toLong(),
+                            "baseFaresPkr" to defaultBaseFaresPkr(),
                             "updatedBy" to uid,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
@@ -455,10 +464,18 @@ class FirestoreSafarRepository(
             val uid = requireUserId()
             val safe = percent.coerceIn(1, 35).toLong()
             val ref = db.document(path)
-            if (ref.get().await().exists()) {
+            val current = ref.get().await()
+            val baseFares = current.get("baseFaresPkr") as? Map<*, *>
+            val safeBaseFares = baseFares?.let { values ->
+                defaultBaseFaresPkr().mapValues { (category, defaultValue) ->
+                    (values[category] as? Number)?.toLong() ?: defaultValue
+                }
+            } ?: defaultBaseFaresPkr()
+            if (current.exists()) {
                 ref.update(
                     mapOf(
                         "commissionPercent" to safe,
+                        "baseFaresPkr" to safeBaseFares,
                         "updatedBy" to uid,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -467,6 +484,7 @@ class FirestoreSafarRepository(
                 ref.set(
                     mapOf(
                         "commissionPercent" to safe,
+                        "baseFaresPkr" to safeBaseFares,
                         "updatedBy" to uid,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -497,7 +515,7 @@ class FirestoreSafarRepository(
         paymentMethod: String,
         note: String,
         city: String = "Peshawar"
-    ): Result<String> {
+    ): Result<Long> {
         var path = "rides"
         return try {
             val uid = requireUserId()
@@ -526,7 +544,7 @@ class FirestoreSafarRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
             docRef.set(payload).await()
-            Result.success(docRef.id)
+            Result.success(rideIds.toLong(docRef.id))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -709,7 +727,12 @@ class FirestoreSafarRepository(
             val uid = requireUserId()
             val rideMeta = rideMetaByDoc[bidMeta.rideId]
                 ?: return Result.failure(IllegalStateException("Ride metadata missing"))
-            val drvMeta = driverMetaByDoc[bidMeta.driverId]
+            val driverSnapshot = db.collection("drivers").document(bidMeta.driverId).get().await()
+            val drvMeta = driverSnapshot.toObject(DriverDoc::class.java)
+                ?: return Result.failure(IllegalStateException("Driver profile missing"))
+            if (drvMeta.ownerUid != bidMeta.driverUid || !drvMeta.approved || drvMeta.blocked) {
+                return Result.failure(IllegalStateException("Driver is no longer eligible for this ride"))
+            }
             val acceptedFare = bid.offeredFarePkr.coerceIn(
                 VehicleCategory.fromId(rideMeta.vehicleCategory).minimumFarePkr(rideMeta.cityToCity),
                 500000
@@ -722,18 +745,6 @@ class FirestoreSafarRepository(
             val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
             val commission = ((acceptedFare * effectivePct) / 100.0).toInt().coerceAtLeast(0).toLong()
             val drvPhone = resolveDriverPhone(bidMeta.driverId, uid)
-
-            // Mark chosen bid accepted and decline competing bids
-            db.collection("bids").document(bidDocId).update(
-                mapOf("status" to BidStatus.ACCEPTED.name, "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
-            bidMetaByDoc.values.filter { it.rideId == bidMeta.rideId && it.id != bidDocId }.forEach { other ->
-                runCatching {
-                    db.collection("bids").document(other.id).update(
-                        mapOf("status" to BidStatus.DECLINED.name, "updatedAt" to FieldValue.serverTimestamp())
-                    ).await()
-                }
-            }
 
             val rideUpdates = mutableMapOf<String, Any?>(
                 "status" to RideStatus.ACCEPTED.name,
@@ -751,7 +762,22 @@ class FirestoreSafarRepository(
                 "startPin" to DriverCommissionRules.generateTripStartPin(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
-            db.document(path).update(rideUpdates).await()
+
+            val acceptanceBatch = db.batch()
+            acceptanceBatch.update(
+                db.collection("bids").document(bidDocId),
+                mapOf("status" to BidStatus.ACCEPTED.name, "updatedAt" to FieldValue.serverTimestamp())
+            )
+            acceptanceBatch.update(db.document(path), rideUpdates)
+            acceptanceBatch.commit().await()
+
+            bidMetaByDoc.values.filter { it.rideId == bidMeta.rideId && it.id != bidDocId }.forEach { other ->
+                runCatching {
+                    db.collection("bids").document(other.id).update(
+                        mapOf("status" to BidStatus.DECLINED.name, "updatedAt" to FieldValue.serverTimestamp())
+                    ).await()
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -875,8 +901,7 @@ class FirestoreSafarRepository(
 
     suspend fun advanceRideStatus(
         rideLongId: Long,
-        newStatus: RideStatus,
-        commissionPercent: Int
+        newStatus: RideStatus
     ): Result<Unit> {
         val docId = rideIds.toDocId(rideLongId) ?: return Result.failure(IllegalArgumentException("Ride not found"))
         val ride = rideMetaByDoc[docId] ?: return Result.failure(IllegalStateException("Ride metadata missing"))
@@ -885,10 +910,7 @@ class FirestoreSafarRepository(
         return try {
             val uid = requireUserId()
             if (newStatus == RideStatus.COMPLETED) {
-                val minimumFare = VehicleCategory.fromId(ride.vehicleCategory)
-                    .minimumFarePkr(ride.cityToCity)
-                val finalFare = (ride.acceptedFarePkr ?: ride.offeredFarePkr)
-                    .coerceIn(minimumFare.toLong(), 500000L)
+                val finalFare = (ride.acceptedFarePkr ?: ride.offeredFarePkr).toLong()
                 val drvDocId = ride.acceptedDriverId
                 val drvMeta = drvDocId?.let { driverMetaByDoc[it] }
                 val freeIntra = (drvMeta?.freeIntracityLeft ?: 0L).toInt().coerceIn(0, PeshawarData.FREE_INTRACITY_TRIAL_RIDES)
@@ -898,84 +920,91 @@ class FirestoreSafarRepository(
                     freeIntracityLeft = freeIntra,
                     freeCityToCityLeft = freeInter
                 )
-                val effectivePct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
-                val commission = ((finalFare * effectivePct) / 100.0).toLong().coerceAtLeast(0L)
-                db.document(path).update(
+                val commission = ride.commissionPkr.coerceAtLeast(0L)
+                if (drvDocId == null || drvMeta == null || drvMeta.ownerUid != uid) {
+                    return Result.failure(IllegalStateException("Assigned driver account is unavailable"))
+                }
+                val newFreeIntra = if (!ride.cityToCity && freeIntra > 0) (freeIntra - 1).toLong() else freeIntra.toLong()
+                val newFreeInter = if (ride.cityToCity && freeInter > 0) (freeInter - 1).toLong() else freeInter.toLong()
+
+                // Cash rides debit commission only; digital rides credit fare minus commission.
+                val newBalance = if (ride.paymentMethod == "CASH") {
+                    drvMeta.walletBalancePkr - commission
+                } else {
+                    drvMeta.walletBalancePkr + finalFare - commission
+                }
+                val keepOnline = drvMeta.online && DriverCommissionRules.canGoOnline(
+                    isApproved = drvMeta.approved,
+                    isBlocked = drvMeta.blocked,
+                    walletBalancePkr = newBalance.toInt(),
+                    freeIntracityLeft = newFreeIntra.toInt(),
+                    freeCityToCityLeft = newFreeInter.toInt()
+                )
+                val batch = db.batch()
+                batch.update(
+                    db.document(path),
                     mapOf(
                         "status" to RideStatus.COMPLETED.name,
                         "acceptedFarePkr" to finalFare,
                         "commissionPkr" to commission,
+                        "walletSettled" to true,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-
-                if (drvDocId != null && drvMeta != null && drvMeta.ownerUid == uid) {
-                    val newFreeIntra = if (!ride.cityToCity && freeIntra > 0) (freeIntra - 1).toLong() else freeIntra.toLong()
-                    val newFreeInter = if (ride.cityToCity && freeInter > 0) (freeInter - 1).toLong() else freeInter.toLong()
-
-                    // Free trial rides deduct Rs 0 from wallet.
-                    // Cash rides after trial debit commission only; digital rides credit fare minus commission.
-                    val newBalance = if (ride.paymentMethod == "CASH") {
-                        drvMeta.walletBalancePkr - commission
-                    } else {
-                        drvMeta.walletBalancePkr + finalFare - commission
-                    }
-                    val keepOnline = drvMeta.online && DriverCommissionRules.canGoOnline(
-                        isApproved = drvMeta.approved,
-                        isBlocked = drvMeta.blocked,
-                        walletBalancePkr = newBalance.toInt(),
-                        freeIntracityLeft = newFreeIntra.toInt(),
-                        freeCityToCityLeft = newFreeInter.toInt()
+                )
+                batch.update(
+                    db.collection("drivers").document(drvDocId),
+                    mapOf(
+                        "tripsCount" to (drvMeta.tripsCount + 1L),
+                        "walletBalancePkr" to newBalance,
+                        "totalCommissionPaidPkr" to (drvMeta.totalCommissionPaidPkr + commission),
+                        "freeIntracityLeft" to newFreeIntra,
+                        "freeCityToCityLeft" to newFreeInter,
+                        "lastSettledRideId" to docId,
+                        "online" to keepOnline,
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
-                    db.collection("drivers").document(drvDocId).update(
-                        mapOf(
-                            "tripsCount" to (drvMeta.tripsCount + 1L),
-                            "walletBalancePkr" to newBalance,
-                            "totalCommissionPaidPkr" to (drvMeta.totalCommissionPaidPkr + commission),
-                            "freeIntracityLeft" to newFreeIntra,
-                            "freeCityToCityLeft" to newFreeInter,
-                            "online" to keepOnline,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                    val txCol = db.collection("users").document(uid).collection("wallet_transactions")
-                    txCol.document().set(
-                        mapOf(
-                            "driverId" to drvDocId,
-                            "rideId" to docId,
-                            "type" to "FARE_EARNED",
-                            "amountPkr" to finalFare,
-                            "descriptionEn" to "${ride.pickupArea} → ${ride.dropoffArea}".take(160),
-                            "descriptionUr" to "${ride.pickupAreaUr} ← ${ride.dropoffAreaUr}".take(160),
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                    val commDescEn = if (isFreeTrialRide) {
-                        val rideType = if (ride.cityToCity) "City-to-City" else "Inside-City"
-                        "Free trial $rideType ride (0% commission)"
-                    } else {
-                        val rideType = if (ride.cityToCity) "City-to-City" else "Inside-City"
-                        "Platform commission ($effectivePct% • $rideType)"
-                    }
-                    val commDescUr = if (isFreeTrialRide) {
-                        val rideType = if (ride.cityToCity) "شہر سے شہر" else "اندرون شہر"
-                        "مفت ٹرائل $rideType رائیڈ (0% کمیشن)"
-                    } else {
-                        val rideType = if (ride.cityToCity) "شہر سے شہر" else "اندرون شہر"
-                        "پلیٹ فارم کمیشن ($effectivePct% • $rideType)"
-                    }
-                    txCol.document().set(
-                        mapOf(
-                            "driverId" to drvDocId,
-                            "rideId" to docId,
-                            "type" to "COMMISSION_DEDUCTED",
-                            "amountPkr" to -commission,
-                            "descriptionEn" to commDescEn.take(160),
-                            "descriptionUr" to commDescUr.take(160),
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+                )
+                val txCol = db.collection("users").document(uid).collection("wallet_transactions")
+                batch.set(
+                    txCol.document("${docId}_fare"),
+                    mapOf(
+                        "driverId" to drvDocId,
+                        "rideId" to docId,
+                        "type" to "FARE_EARNED",
+                        "amountPkr" to finalFare,
+                        "descriptionEn" to "${ride.pickupArea} → ${ride.dropoffArea}".take(160),
+                        "descriptionUr" to "${ride.pickupAreaUr} ← ${ride.dropoffAreaUr}".take(160),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                val rideTypeEn = if (ride.cityToCity) "City-to-City" else "Inside-City"
+                val rideTypeUr = if (ride.cityToCity) "شہر سے شہر" else "اندرون شہر"
+                val effectivePct = if (isFreeTrialRide || finalFare == 0L) 0 else {
+                    ((commission * 100L) / finalFare).toInt()
                 }
+                val commissionDescriptionEn = if (isFreeTrialRide) {
+                    "Free trial $rideTypeEn ride (0% commission)"
+                } else {
+                    "Platform commission ($effectivePct% • $rideTypeEn)"
+                }
+                val commissionDescriptionUr = if (isFreeTrialRide) {
+                    "مفت ٹرائل $rideTypeUr رائیڈ (0% کمیشن)"
+                } else {
+                    "پلیٹ فارم کمیشن ($effectivePct% • $rideTypeUr)"
+                }
+                batch.set(
+                    txCol.document("${docId}_commission"),
+                    mapOf(
+                        "driverId" to drvDocId,
+                        "rideId" to docId,
+                        "type" to "COMMISSION_DEDUCTED",
+                        "amountPkr" to -commission,
+                        "descriptionEn" to commissionDescriptionEn.take(160),
+                        "descriptionUr" to commissionDescriptionUr.take(160),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.commit().await()
             } else {
                 db.document(path).update(
                     mapOf(
@@ -1166,6 +1195,7 @@ class FirestoreSafarRepository(
             val updates = mutableMapOf<String, Any>(
                 "approved" to approved,
                 "blocked" to blocked,
+                "kycStatus" to if (approved) "APPROVED" else "PENDING",
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (blocked || !approved) updates["online"] = false
@@ -1266,6 +1296,7 @@ class FirestoreSafarRepository(
                     "online" to false,
                     "approved" to autoApproveForAdmin,
                     "blocked" to false,
+                    "kycStatus" to if (autoApproveForAdmin) "APPROVED" else "PENDING",
                     "avatarKey" to if ((cleanName.length % 2) == 0) "avatar_2" else "avatar_1",
                     "city" to cleanCity,
                     "freeIntracityLeft" to PeshawarData.FREE_INTRACITY_TRIAL_RIDES.toLong(),

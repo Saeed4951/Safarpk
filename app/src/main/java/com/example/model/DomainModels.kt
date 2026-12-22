@@ -119,8 +119,8 @@ enum class VehicleCategory(
         etaMin = 7
     );
 
-    fun estimateFare(distanceKm: Double): Int {
-        val raw = baseFarePkr + (distanceKm * perKmPkr).toInt()
+    fun estimateFare(distanceKm: Double, baseFareOverridePkr: Int? = null): Int {
+        val raw = (baseFareOverridePkr ?: baseFarePkr) + (distanceKm * perKmPkr).toInt()
         val step = if (this == CITY_TO_CITY) 100 else 10
         return ((raw + step / 2) / step) * step
     }
