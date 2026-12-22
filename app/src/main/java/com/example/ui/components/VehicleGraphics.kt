@@ -113,7 +113,8 @@ fun VehicleIllustration(
     showBorder: Boolean = false,
     contentScale: ContentScale = ContentScale.Fit,
     stageColor: Color = Color.White,
-    innerPadding: Dp = 2.dp
+    innerPadding: Dp = 2.dp,
+    imageModifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val baseModifier = modifier
@@ -138,6 +139,7 @@ fun VehicleIllustration(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .then(imageModifier)
         )
     }
 }

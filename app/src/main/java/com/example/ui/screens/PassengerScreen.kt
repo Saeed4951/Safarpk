@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -17,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +36,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -106,8 +107,12 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -1359,16 +1364,36 @@ private fun VehicleCategoryCard(
     strings: AppStrings,
     onClick: () -> Unit
 ) {
-    val glideDistance = if (isSelected) 5.dp else 3.dp
+    val glideDistance = if (isSelected) 15f else 8f
+    val bounceHeight = if (isSelected) 3f else 1.5f
+    val glideDuration = if (isSelected) 1000 else 1400
     val vehicleTransition = rememberInfiniteTransition(label = "vehicle_glide_${category.id}")
     val vehicleOffsetX by vehicleTransition.animateFloat(
-        initialValue = -glideDistance.value,
-        targetValue = glideDistance.value,
+        initialValue = -glideDistance,
+        targetValue = glideDistance,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = glideDuration, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "vehicle_offset_${category.id}"
+    )
+    val vehicleOffsetY by vehicleTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = -bounceHeight,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = glideDuration, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vehicle_bounce_${category.id}"
+    )
+    val roadDashOffset by vehicleTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "road_dash_${category.id}"
     )
 
     Surface(
@@ -1376,6 +1401,7 @@ private fun VehicleCategoryCard(
             .width(152.dp)
             .testTag("vehicle_${category.id.lowercase()}")
             .clip(RoundedCornerShape(18.dp))
+            .clipToBounds()
             .border(
                 width = if (isSelected) 2.5.dp else 1.dp,
                 color = if (isSelected) SafarEmeraldVibrant else MaterialTheme.colorScheme.outline,
@@ -1421,13 +1447,39 @@ private fun VehicleCategoryCard(
             }
 
             Spacer(Modifier.height(6.dp))
-            VehicleIllustration(
-                category = category,
-                modifier = Modifier.offset(x = vehicleOffsetX.dp),
-                width = 136.dp,
-                height = 82.dp,
-                cornerRadius = 12.dp
-            )
+            Box(
+                modifier = Modifier
+                    .width(136.dp)
+                    .height(82.dp)
+                    .clipToBounds(),
+                contentAlignment = Alignment.Center
+            ) {
+                VehicleIllustration(
+                    category = category,
+                    width = 136.dp,
+                    height = 82.dp,
+                    cornerRadius = 12.dp,
+                    imageModifier = Modifier.graphicsLayer {
+                        translationX = vehicleOffsetX.dp.toPx()
+                        translationY = vehicleOffsetY.dp.toPx()
+                    }
+                )
+                if (isSelected) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val dashEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(8.dp.toPx(), 7.dp.toPx()),
+                            roadDashOffset.dp.toPx()
+                        )
+                        drawLine(
+                            color = SafarEmeraldVibrant.copy(alpha = 0.6f),
+                            start = Offset(8.dp.toPx(), size.height - 2.dp.toPx()),
+                            end = Offset(size.width - 8.dp.toPx(), size.height - 2.dp.toPx()),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = dashEffect
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
 
             Text(
