@@ -178,6 +178,9 @@ service cloud.firestore {
         (!('driverRating' in data) || (data.driverRating is int && data.driverRating >= 0 && data.driverRating <= 5)) &&
         (!('startPin' in data) || (data.startPin is string && (data.startPin == '' || data.startPin.matches('^[0-9]{4}$')))) &&
         (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
+        (!('driverLat' in data) || ((data.driverLat is int || data.driverLat is float) && data.driverLat >= -90 && data.driverLat <= 90)) &&
+        (!('driverLng' in data) || ((data.driverLng is int || data.driverLng is float) && data.driverLng >= -180 && data.driverLng <= 180)) &&
+        (!('arrivedAt' in data) || isValidTimestamp(data.arrivedAt)) &&
         (!('walletSettled' in data) || data.walletSettled is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -289,7 +292,7 @@ service cloud.firestore {
         data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
         data.senderRole in ['PASSENGER', 'DRIVER'] &&
         data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
-        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 120000 &&
         isValidTimestamp(data.createdAt);
     }
 
@@ -534,6 +537,12 @@ service cloud.firestore {
             existing().status in ['OPEN', 'ACCEPTED', 'ARRIVED', 'IN_PROGRESS'] &&
             incoming().status == 'CANCELLED' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])) ||
+          (existing().acceptedDriverUid == request.auth.uid &&
+            existing().status == 'ARRIVED' &&
+            'arrivedAt' in existing() &&
+            existing().arrivedAt <= request.time - duration.value(5, 'm') &&
+            incoming().status == 'CANCELLED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])) ||
           (existing().passengerUid == request.auth.uid &&
             existing().status == 'OPEN' &&
             incoming().status == 'ACCEPTED' &&
@@ -572,14 +581,20 @@ service cloud.firestore {
             (
               (existing().status == 'ACCEPTED' &&
                 incoming().status == 'ARRIVED' &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                incoming().arrivedAt is timestamp &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'arrivedAt', 'updatedAt'])) ||
               (existing().status == 'ARRIVED' &&
                 incoming().status == 'IN_PROGRESS' &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
               (existing().status == 'IN_PROGRESS' &&
                 incoming().status == 'COMPLETED' &&
                 incoming().walletSettled == true &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'walletSettled', 'updatedAt']))
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'walletSettled', 'updatedAt'])) ||
+              (existing().status in ['ACCEPTED', 'ARRIVED', 'IN_PROGRESS'] &&
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['driverLat', 'driverLng', 'updatedAt']) &&
+                (incoming().driverLat is int || incoming().driverLat is float) &&
+                (incoming().driverLng is int || incoming().driverLng is float))
             ))
         );
 

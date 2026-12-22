@@ -169,6 +169,9 @@ data class RideDoc(
     val driverRating: Long = 0L,
     val startPin: String = "",
     val city: String = "Peshawar",
+    val driverLat: Double? = null,
+    val driverLng: Double? = null,
+    val arrivedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -292,6 +295,9 @@ fun RideDoc.toEntity(numericId: Long, driverNumericId: Long?): RideRequestEntity
     driverRating = driverRating.toInt(),
     startPin = startPin,
     city = city.ifBlank { "Peshawar" },
+    driverLat = driverLat,
+    driverLng = driverLng,
+    arrivedAt = arrivedAt?.toDate()?.time,
     createdAt = createdAt.toEpochMillis()
 )
 

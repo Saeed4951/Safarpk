@@ -206,6 +206,8 @@ fun InDrivePassengerBookingHome(
     onCancelMapPick: () -> Unit = {},
     onSelectCity: (String) -> Unit = {},
     activeRideStatus: String? = null,
+    liveDriverLat: Double? = null,
+    liveDriverLng: Double? = null,
     activeRideContent: (@Composable () -> Unit)? = null,
     ratingBannerContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -294,6 +296,8 @@ fun InDrivePassengerBookingHome(
                 recenterSignal = recenterSignal,
                 isSuspended = isMapPaused,
                 activeRideStatus = activeRideStatus,
+                liveDriverLat = liveDriverLat,
+                liveDriverLng = liveDriverLng,
                 onUserPanCenterChanged = { lat, lon ->
                     if (mapPickMode != null) {
                         mapPickLat = lat

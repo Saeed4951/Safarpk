@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,13 +69,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +114,7 @@ import com.example.ui.components.openPhoneDialer
 import com.example.ui.components.BackgroundAndBubbleCard
 import com.example.ui.components.openWhatsAppChat
 import com.example.ui.components.shareLiveTripText
+import com.example.data.maps.DeviceLocationHelper
 import com.example.ui.util.NetworkConnectionState
 import com.example.ui.util.RideAlertHelper
 import com.example.ui.theme.SafarAmber
@@ -117,6 +129,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@SuppressLint("MissingPermission")
 fun DriverScreen(
     strings: AppStrings,
     drivers: List<DriverEntity>,
@@ -142,6 +155,8 @@ fun DriverScreen(
     onAcceptOfferedFare: (RideRequestEntity, DriverEntity) -> Unit,
     onSendCounterOffer: (RideRequestEntity, DriverEntity, Int) -> Unit,
     onAdvanceRide: (Long, RideStatus) -> Unit,
+    onCancelRide: (Long, String) -> Unit = { _, _ -> },
+    onUpdateDriverLocation: (Long, Double, Double) -> Unit = { _, _, _ -> },
     onRatePassenger: (Long, Int) -> Unit = { _, _ -> },
     onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
     onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String, documents: DriverVerificationDocuments) -> Unit,
@@ -169,6 +184,74 @@ fun DriverScreen(
             }
         }
         return
+    }
+
+    val assignedTrip = allRides.firstOrNull {
+        it.acceptedDriverId == activeDriver.id &&
+            it.status in setOf(
+                RideStatus.ACCEPTED.name,
+                RideStatus.ARRIVED.name,
+                RideStatus.IN_PROGRESS.name
+            )
+    }
+    var hasLocationPermission by remember {
+        mutableStateOf(DeviceLocationHelper.hasLocationPermission(context))
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        hasLocationPermission = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    }
+    val latestLocationCallback by rememberUpdatedState(onUpdateDriverLocation)
+    LaunchedEffect(assignedTrip?.id, assignedTrip?.status, hasLocationPermission) {
+        if (assignedTrip != null &&
+            assignedTrip.status in setOf(
+                RideStatus.ACCEPTED.name,
+                RideStatus.ARRIVED.name,
+                RideStatus.IN_PROGRESS.name
+            ) &&
+            !hasLocationPermission
+        ) {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+    DisposableEffect(assignedTrip?.id, assignedTrip?.status, hasLocationPermission) {
+        val rideId = assignedTrip?.id
+        val active = assignedTrip != null && assignedTrip.status in setOf(
+            RideStatus.ACCEPTED.name,
+            RideStatus.ARRIVED.name,
+            RideStatus.IN_PROGRESS.name
+        )
+        if (rideId == null || !active || !hasLocationPermission) {
+            onDispose {}
+        } else {
+            val locationManager = context.getSystemService(LocationManager::class.java)
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (!location.hasAccuracy() || location.accuracy <= 100f) {
+                        latestLocationCallback(rideId, location.latitude, location.longitude)
+                    }
+                }
+            }
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .filter(locationManager::isProviderEnabled)
+            providers.forEach { provider ->
+                locationManager.requestLocationUpdates(
+                    provider,
+                    5_000L,
+                    10f,
+                    listener,
+                    Looper.getMainLooper()
+                )
+            }
+            onDispose { locationManager.removeUpdates(listener) }
+        }
     }
 
     var counterRide by remember { mutableStateOf<RideRequestEntity?>(null) }
@@ -239,12 +322,6 @@ fun DriverScreen(
             modifier = modifier
         )
     } else {
-        val assignedTrip = allRides.firstOrNull {
-            it.acceptedDriverId == activeDriver.id &&
-                (it.status == RideStatus.ACCEPTED.name ||
-                    it.status == RideStatus.ARRIVED.name ||
-                    it.status == RideStatus.IN_PROGRESS.name)
-        }
         val displayedOpenRides = remember(openRides, requestFilter, activeDriver.vehicleCategory, activeDriver.city) {
             val cityScoped = openRides.filter {
                 com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
@@ -648,7 +725,8 @@ fun DriverScreen(
                         strings = strings,
                         commissionPercent = commissionPercent,
                         onOpenChat = { chatRide = assignedTrip },
-                        onAdvance = { status -> onAdvanceRide(assignedTrip.id, status) }
+                        onAdvance = { status -> onAdvanceRide(assignedTrip.id, status) },
+                        onCancelRide = onCancelRide
                     )
                 }
             }
@@ -906,7 +984,9 @@ fun DriverScreen(
             peerName = target.passengerName,
             messages = rideMessages,
             onSend = { text -> onSendMessage(target.id, activeDriver, text) },
-            onDismiss = { chatRide = null }
+            onDismiss = { chatRide = null },
+            phoneNumber = target.passengerPhone,
+            onCall = { openPhoneDialer(context, target.passengerPhone) }
         )
     }
 
@@ -1022,7 +1102,8 @@ private fun AssignedTripCard(
     strings: AppStrings,
     commissionPercent: Int,
     onOpenChat: () -> Unit,
-    onAdvance: (RideStatus) -> Unit
+    onAdvance: (RideStatus) -> Unit,
+    onCancelRide: (Long, String) -> Unit
 ) {
     val quickChatLabel = if (strings.isUrdu) "فوری چیٹ" else "Quick Chat"
     val fare = ride.acceptedFarePkr ?: ride.offeredFarePkr
@@ -1040,21 +1121,28 @@ private fun AssignedTripCard(
     var showPinDialog by remember(ride.id) { mutableStateOf(false) }
     var pinInput by remember(ride.id) { mutableStateOf("") }
     var pinError by remember(ride.id) { mutableStateOf(false) }
-    var arrivedAtMillis by rememberSaveable(ride.id) { mutableStateOf(0L) }
-    var freeWaitSeconds by remember(ride.id) { mutableIntStateOf(300) }
     var tripShareHint by remember(ride.id) { mutableStateOf<String?>(null) }
+    var secondsUntilNoShowEnabled by remember(ride.id, ride.arrivedAt) {
+        mutableIntStateOf(
+            if (ride.status == RideStatus.ARRIVED.name && ride.arrivedAt != null) {
+                (300 - ((System.currentTimeMillis() - ride.arrivedAt) / 1000L).toInt()).coerceIn(0, 300)
+            } else {
+                300
+            }
+        )
+    }
 
-    LaunchedEffect(ride.id, ride.status) {
+    LaunchedEffect(ride.id, ride.status, ride.arrivedAt) {
         if (ride.status != RideStatus.ARRIVED.name) {
-            arrivedAtMillis = 0L
-            freeWaitSeconds = 300
+            secondsUntilNoShowEnabled = 300
             return@LaunchedEffect
         }
-        if (arrivedAtMillis == 0L) arrivedAtMillis = System.currentTimeMillis()
+        val arrivedAt = ride.arrivedAt ?: System.currentTimeMillis()
         while (true) {
-            freeWaitSeconds = (300 - ((System.currentTimeMillis() - arrivedAtMillis) / 1000L).toInt())
-                .coerceAtLeast(0)
-            delay(1000L)
+            secondsUntilNoShowEnabled =
+                (300 - ((System.currentTimeMillis() - arrivedAt) / 1000L).toInt()).coerceIn(0, 300)
+            if (secondsUntilNoShowEnabled == 0) break
+            delay(1_000L)
         }
     }
 
@@ -1094,25 +1182,19 @@ private fun AssignedTripCard(
             if (ride.status == RideStatus.ARRIVED.name) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (freeWaitSeconds > 0) SafarLime.copy(alpha = 0.24f) else SafarAmber.copy(alpha = 0.2f),
-                    modifier = Modifier.fillMaxWidth().testTag("driver_free_wait_timer")
+                    color = SafarLime.copy(alpha = 0.24f),
+                    modifier = Modifier.fillMaxWidth().testTag("driver_wait_fare_notice")
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = if (strings.isUrdu) "پک اپ پر ۵ منٹ انتظار مفت" else "5-minute free pickup wait",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                        val waitText = if (freeWaitSeconds > 0) {
-                            "${freeWaitSeconds / 60}:${(freeWaitSeconds % 60).toString().padStart(2, '0')}"
+                    Text(
+                        text = if (strings.isUrdu) {
+                            "طے شدہ کرائے کے علاوہ انتظار کا کوئی چارج نہیں"
                         } else {
-                            if (strings.isUrdu) "مفت انتظار کا وقت مکمل" else "Free wait time ended"
-                        }
-                        Text(waitText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                    }
+                            "Waiting does not add any charge to the agreed fare"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
                 }
             }
             Text(
@@ -1263,7 +1345,13 @@ private fun AssignedTripCard(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SafarEmerald)
-                    ) { Text(strings.markArrived, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                    ) {
+                        Text(
+                            text = if (strings.isUrdu) "میں پہنچ گیا ہوں" else "I've Arrived",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
 
                     RideStatus.ARRIVED.name -> Button(
                         onClick = {
@@ -1286,6 +1374,31 @@ private fun AssignedTripCard(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
                     ) { Text(strings.finishTrip, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
+                }
+            }
+            if (ride.status == RideStatus.ARRIVED.name) {
+                Text(
+                    text = if (strings.isUrdu) {
+                        "مسافر کے انتظار میں: ${secondsUntilNoShowEnabled / 60}:${(secondsUntilNoShowEnabled % 60).toString().padStart(2, '0')}"
+                    } else {
+                        "Passenger no-show timer: ${secondsUntilNoShowEnabled / 60}:${(secondsUntilNoShowEnabled % 60).toString().padStart(2, '0')}"
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("driver_no_show_timer")
+                )
+                if (secondsUntilNoShowEnabled == 0) {
+                    OutlinedButton(
+                        onClick = { onCancelRide(ride.id, "Passenger No-Show") },
+                        modifier = Modifier.fillMaxWidth().testTag("driver_cancel_passenger_no_show"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SafarRed)
+                    ) {
+                        Text(
+                            text = if (strings.isUrdu) "منسوخ کریں (مسافر موجود نہیں)" else "Cancel (Passenger No-Show)",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
             if (ride.status == RideStatus.ARRIVED.name && ride.startPin.isNotBlank()) {

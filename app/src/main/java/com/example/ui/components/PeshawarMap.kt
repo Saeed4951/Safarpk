@@ -106,6 +106,8 @@ fun PeshawarInteractiveMap(
     recenterSignal: Int = 0,
     isSuspended: Boolean = false,
     activeRideStatus: String? = null,
+    liveDriverLat: Double? = null,
+    liveDriverLng: Double? = null,
     onUserPanCenterChanged: ((Double, Double) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -167,22 +169,38 @@ fun PeshawarInteractiveMap(
     }
     val vehicleDrawable = vehicleDrawables.getValue(mapVehicleCategory)
 
-    // Smooth animated driver approach fraction (0f -> 1f) while driver is on the way to pickup
-    var driverApproachStep by remember { mutableStateOf(0) }
-    val showMovingDriver = activeRideStatus == "ACCEPTED" || activeRideStatus == "ARRIVED"
-    LaunchedEffect(activeRideStatus, isSuspended) {
-        if (!showMovingDriver || isSuspended) {
-            driverApproachStep = 0
-            return@LaunchedEffect
+    val showMovingDriver = activeRideStatus != null &&
+        activeRideStatus in setOf("ACCEPTED", "ARRIVED", "IN_PROGRESS") &&
+        liveDriverLat != null && liveDriverLng != null
+    var displayedDriverLat by remember { mutableStateOf(liveDriverLat ?: pickup.lat) }
+    var displayedDriverLng by remember { mutableStateOf(liveDriverLng ?: pickup.lon) }
+    var liveDriverMarker by remember { mutableStateOf<Marker?>(null) }
+
+    LaunchedEffect(liveDriverLat, liveDriverLng, activeRideStatus) {
+        val targetLat = liveDriverLat ?: return@LaunchedEffect
+        val targetLng = liveDriverLng ?: return@LaunchedEffect
+        val startLat = displayedDriverLat
+        val startLng = displayedDriverLng
+        repeat(20) { index ->
+            val fraction = (index + 1) / 20.0
+            displayedDriverLat = startLat + (targetLat - startLat) * fraction
+            displayedDriverLng = startLng + (targetLng - startLng) * fraction
+            delay(50L)
         }
-        if (activeRideStatus == "ARRIVED") {
-            driverApproachStep = 10
-            return@LaunchedEffect
+    }
+
+    LaunchedEffect(displayedDriverLat, displayedDriverLng, liveDriverMarker) {
+        liveDriverMarker?.let { marker ->
+            marker.position = GeoPoint(displayedDriverLat, displayedDriverLng)
+            val target = if (activeRideStatus == "IN_PROGRESS") dropoff else pickup
+            marker.rotation = bearingDegrees(
+                displayedDriverLat,
+                displayedDriverLng,
+                target.lat,
+                target.lon
+            )
         }
-        while (true) {
-            delay(1_200L)
-            driverApproachStep = (driverApproachStep + 1) % 10
-        }
+        mapViewRef?.invalidate()
     }
 
     // Recycle all custom pin Bitmaps cleanly only when composable leaves memory
@@ -343,7 +361,7 @@ fun PeshawarInteractiveMap(
                     "${dropoff.id}|${dropoff.lat}|${dropoff.lon}|${activeRoute.points.hashCode()}|" +
                     "${activeRoute.isLiveRoadRoute}|${activeRoute.selectedRouteIndex}|${activeRoute.routeOptions.size}|" +
                     "$onlineDriversCount|$isUrdu|${selectedCategory.id}|" +
-                    "${activeRideStatus.orEmpty()}|$driverApproachStep"
+                    "${activeRideStatus.orEmpty()}|$showMovingDriver"
                 if (map.tag == overlaySignature) return@AndroidView
                 map.tag = overlaySignature
 
@@ -352,6 +370,7 @@ fun PeshawarInteractiveMap(
                 )
 
                 map.overlays.clear()
+                liveDriverMarker = null
 
                 activeRoute.routeOptions.forEachIndexed { index, option ->
                     if (index != activeRoute.selectedRouteIndex && option.points.size >= 2) {
@@ -390,7 +409,11 @@ fun PeshawarInteractiveMap(
                 }
 
                 // Show real verified online driver indicators only (zero fake dots when none online)
-                val visibleDots = onlineDriversCount.coerceIn(0, 3)
+                val visibleDots = if (activeRideStatus == null || activeRideStatus == "OPEN") {
+                    onlineDriversCount.coerceIn(0, 3)
+                } else {
+                    0
+                }
                 if (visibleDots > 0) {
                     val nearbyOffsets = listOf(
                         0.0045 to -0.0050,
@@ -411,18 +434,19 @@ fun PeshawarInteractiveMap(
                     }
                 }
 
-                // Smooth moving assigned-driver vehicle marker heading to pickup
+                // Render the live assigned-driver position and point the vehicle toward the route target.
                 if (showMovingDriver) {
-                    val progress = (driverApproachStep / 10.0).coerceIn(0.0, 1.0)
-                    val startLat = pickup.lat + 0.0085
-                    val startLon = pickup.lon - 0.0095
-                    val drvLat = if (activeRideStatus == "ARRIVED") pickup.lat else startLat + (pickup.lat - startLat) * progress
-                    val drvLon = if (activeRideStatus == "ARRIVED") pickup.lon else startLon + (pickup.lon - startLon) * progress
+                    val target = if (activeRideStatus == "IN_PROGRESS") dropoff else pickup
                     val driverMarker = Marker(map).apply {
-                        position = GeoPoint(drvLat, drvLon)
+                        position = GeoPoint(displayedDriverLat, displayedDriverLng)
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         icon = vehicleDrawable
-                        rotation = bearingDegrees(drvLat, drvLon, pickup.lat, pickup.lon)
+                        rotation = bearingDegrees(
+                            displayedDriverLat,
+                            displayedDriverLng,
+                            target.lat,
+                            target.lon
+                        )
                         title = if (isUrdu) {
                             if (activeRideStatus == "ARRIVED") "ڈرائیور پہنچ گیا ہے" else "ڈرائیور راستے میں ہے"
                         } else {
@@ -430,6 +454,7 @@ fun PeshawarInteractiveMap(
                         }
                     }
                     map.overlays.add(driverMarker)
+                    liveDriverMarker = driverMarker
                 }
 
                 // Interactive landmark pins for the active Pakistani city

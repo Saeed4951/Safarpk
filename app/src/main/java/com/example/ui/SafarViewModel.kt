@@ -871,6 +871,21 @@ class SafarViewModel(
         }
     }
 
+    fun updateDriverLocation(rideId: Long, latitude: Double, longitude: Double) {
+        viewModelScope.launch {
+            repository.updateDriverLocation(rideId, latitude, longitude)
+                .onFailure {
+                    showToast(
+                        if (config.value.activeLanguage == "ur") {
+                            "ڈرائیور کی لوکیشن اپ ڈیٹ نہیں ہو سکی"
+                        } else {
+                            "Could not update driver location."
+                        }
+                    )
+                }
+        }
+    }
+
     fun rateCompletedRide(rideId: Long, stars: Int) {
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
@@ -1111,6 +1126,15 @@ class SafarViewModel(
     fun sendRideMessage(rideId: Long, senderRole: String, senderName: String, text: String) {
         viewModelScope.launch {
             repository.sendRideMessage(rideId, senderRole, senderName, text)
+                .onFailure {
+                    showToast(
+                        if (config.value.activeLanguage == "ur") {
+                            "پیغام بھیجا نہیں جا سکا"
+                        } else {
+                            "Could not send message. Please try again."
+                        }
+                    )
+                }
         }
     }
 

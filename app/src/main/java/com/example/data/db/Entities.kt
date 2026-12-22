@@ -3,6 +3,8 @@ package com.example.data.db
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+const val RIDE_VOICE_MESSAGE_PREFIX = "VOICE_M4A_BASE64:"
+
 @Entity(tableName = "app_config")
 data class AppConfigEntity(
     @PrimaryKey val id: Int = 1,
@@ -69,6 +71,9 @@ data class RideRequestEntity(
     val driverRating: Int = 0,
     val startPin: String = "",
     val city: String = "Peshawar",
+    val driverLat: Double? = null,
+    val driverLng: Double? = null,
+    val arrivedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

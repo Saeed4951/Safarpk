@@ -624,6 +624,8 @@ private fun AuthenticatedSafarApp(
                         onAcceptOfferedFare = viewModel::driverAcceptOfferedFare,
                         onSendCounterOffer = viewModel::driverSendCounterOffer,
                         onAdvanceRide = viewModel::advanceRide,
+                        onCancelRide = viewModel::cancelRide,
+                        onUpdateDriverLocation = viewModel::updateDriverLocation,
                         onRatePassenger = viewModel::rateCompletedRideAsDriver,
                         onSubmitTopUpRequest = viewModel::submitTopUpRequest,
                         onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, city, documents ->

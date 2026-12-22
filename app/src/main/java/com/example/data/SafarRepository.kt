@@ -498,7 +498,12 @@ class SafarRepository(private val dao: SafarDao) {
                 }
             }
         } else {
-            dao.updateRide(ride.copy(status = newStatus.name))
+            dao.updateRide(
+                ride.copy(
+                    status = newStatus.name,
+                    arrivedAt = if (newStatus == RideStatus.ARRIVED) System.currentTimeMillis() else ride.arrivedAt
+                )
+            )
         }
     }
 

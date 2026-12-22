@@ -153,6 +153,7 @@ import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import com.example.ui.theme.SafarSky
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -380,17 +381,29 @@ fun PassengerScreen(
         val ride = activeRide ?: return@LaunchedEffect
         val prev = lastObservedRideStatus
         lastObservedRideStatus = ride.status
-        if (prev != null && prev != RideStatus.ARRIVED.name && ride.status == RideStatus.ARRIVED.name) {
-            val driverLabel = ride.acceptedDriverName ?: (if (strings.isUrdu) "ڈرائیور" else "Your driver")
-            val title = if (strings.isUrdu) "ڈرائیور پہنچ گیا ہے!" else "Driver Has Arrived!"
+        if ((prev == null || prev != RideStatus.ARRIVED.name) && ride.status == RideStatus.ARRIVED.name) {
+            val title = if (strings.isUrdu) "آپ کا ڈرائیور پہنچ گیا ہے" else "Your driver has arrived"
             val body = if (strings.isUrdu) {
-                "$driverLabel پک اپ پوائنٹ پر آپ کا انتظار کر رہے ہیں"
+                "ڈرائیور پک اپ پوائنٹ پر آپ کا انتظار کر رہے ہیں"
             } else {
-                "$driverLabel is waiting at your pickup point"
+                "Your driver is waiting at your pickup point"
             }
             RideAlertHelper.playDriverArrivedChime()
             RideAlertHelper.showDriverArrivedNotification(context, title, body, ride.id)
             onShowAlertBanner(title, body, "ARRIVED")
+        }
+    }
+    LaunchedEffect(activeRide?.id, activeRide?.status, activeRide?.arrivedAt) {
+        val ride = activeRide ?: return@LaunchedEffect
+        if (ride.status != RideStatus.ARRIVED.name) return@LaunchedEffect
+        val arrivedAt = ride.arrivedAt ?: System.currentTimeMillis()
+        for (minute in 1..5) {
+            val reminderAt = arrivedAt + minute * 60_000L
+            val untilReminder = reminderAt - System.currentTimeMillis()
+            if (untilReminder > 0L) delay(untilReminder)
+            if (System.currentTimeMillis() >= reminderAt) {
+                RideAlertHelper.playDriverArrivedChime()
+            }
         }
     }
 
@@ -432,6 +445,8 @@ fun PassengerScreen(
         onRetryNetwork = onRetryNetwork,
         onSelectCity = onSelectCity,
         activeRideStatus = activeRide?.status,
+        liveDriverLat = activeRide?.driverLat,
+        liveDriverLng = activeRide?.driverLng,
         currentRole = currentRole,
         darkTheme = darkTheme,
         onRoleSelected = onRoleSelected,
@@ -682,7 +697,16 @@ fun PassengerScreen(
             peerName = activeRide.acceptedDriverName ?: strings.driverLabel,
             messages = rideMessages,
             onSend = { text -> onSendMessage(activeRide.id, text) },
-            onDismiss = { showChatSheet = false }
+            onDismiss = { showChatSheet = false },
+            phoneNumber = activeRide.acceptedDriverPhone?.takeIf { it.isNotBlank() }
+                ?: drivers.firstOrNull { it.id == activeRide.acceptedDriverId }?.phone,
+            onCall = {
+                openPhoneDialer(
+                    context,
+                    activeRide.acceptedDriverPhone?.takeIf { it.isNotBlank() }
+                        ?: drivers.firstOrNull { it.id == activeRide.acceptedDriverId }?.phone.orEmpty()
+                )
+            }
         )
     }
 
@@ -2253,6 +2277,16 @@ private fun ActiveRideTrackingCard(
                     color = MaterialTheme.colorScheme.primary
                 )
             }
+            Text(
+                text = if (strings.isUrdu) {
+                    "طے شدہ کرائے کے علاوہ انتظار کا کوئی چارج نہیں"
+                } else {
+                    "No extra charge for waiting; you pay only the agreed fare"
+                },
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("passenger_wait_fare_notice")
+            )
 
             // Live step-by-step trip progress track
             TripProgressStepper(status = ride.status, strings = strings)
@@ -2999,6 +3033,15 @@ private fun PassengerHistoryTab(
                                 fontSize = 20.sp
                             )
                         }
+                        Text(
+                            text = if (strings.isUrdu) {
+                                "طے شدہ کرائے کے علاوہ انتظار کا کوئی چارج نہیں"
+                            } else {
+                                "No extra charge for waiting"
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 

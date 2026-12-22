@@ -5,6 +5,7 @@ import com.example.data.db.BidEntity
 import com.example.data.db.DriverEntity
 import com.example.data.db.RideMessageEntity
 import com.example.data.db.RideRequestEntity
+import com.example.data.db.RIDE_VOICE_MESSAGE_PREFIX
 import com.example.data.db.WalletTransactionEntity
 import com.example.model.BidStatus
 import com.example.model.DriverCommissionRules
@@ -1006,13 +1007,58 @@ class FirestoreSafarRepository(
                 )
                 batch.commit().await()
             } else {
-                db.document(path).update(
-                    mapOf(
-                        "status" to newStatus.name,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val updates = mutableMapOf<String, Any>(
+                    "status" to newStatus.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (newStatus == RideStatus.ARRIVED) {
+                    updates["arrivedAt"] = FieldValue.serverTimestamp()
+                }
+                db.document(path).update(updates).await()
             }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDriverLocation(
+        rideLongId: Long,
+        latitude: Double,
+        longitude: Double
+    ): Result<Unit> {
+        if (!latitude.isFinite() || latitude !in -90.0..90.0 ||
+            !longitude.isFinite() || longitude !in -180.0..180.0
+        ) {
+            return Result.failure(IllegalArgumentException("Invalid driver coordinates"))
+        }
+        val docId = rideIds.toDocId(rideLongId)
+            ?: return Result.failure(IllegalArgumentException("Ride not found"))
+        val ride = rideMetaByDoc[docId]
+            ?: return Result.failure(IllegalStateException("Ride metadata missing"))
+        val path = "rides/$docId"
+        return try {
+            val uid = requireUserId()
+            if (ride.acceptedDriverUid != uid ||
+                ride.status !in setOf(
+                    RideStatus.ACCEPTED.name,
+                    RideStatus.ARRIVED.name,
+                    RideStatus.IN_PROGRESS.name
+                )
+            ) {
+                return Result.failure(IllegalStateException("Driver is not assigned to an active ride"))
+            }
+            db.document(path).update(
+                mapOf(
+                    "driverLat" to latitude,
+                    "driverLng" to longitude,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1226,6 +1272,10 @@ class FirestoreSafarRepository(
     ): Result<Unit> {
         val clean = text.trim()
         if (clean.isEmpty()) return Result.success(Unit)
+        val isVoiceMessage = clean.startsWith(RIDE_VOICE_MESSAGE_PREFIX)
+        if (isVoiceMessage && clean.length > 120_000) {
+            return Result.failure(IllegalArgumentException("Voice message is too large"))
+        }
         val rideDocId = rideIds.toDocId(rideLongId) ?: return Result.failure(IllegalArgumentException("Ride not found"))
         val rideMeta = rideMetaByDoc[rideDocId] ?: return Result.failure(IllegalStateException("Ride metadata missing"))
         var path = "ride_messages"
@@ -1242,7 +1292,7 @@ class FirestoreSafarRepository(
                     "senderUid" to uid,
                     "senderRole" to if (senderRole == "DRIVER") "DRIVER" else "PASSENGER",
                     "senderName" to senderName.trim().ifBlank { "User" }.take(80),
-                    "text" to clean.take(500),
+                    "text" to if (isVoiceMessage) clean else clean.take(500),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
