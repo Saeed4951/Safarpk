@@ -3,9 +3,15 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -86,6 +93,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1775,6 +1783,28 @@ private fun SleekVehicleCard(
     isUrdu: Boolean,
     onClick: () -> Unit
 ) {
+    val glideDistance = if (isSelected) 18f else 10f
+    val bounceHeight = if (isSelected) 2.5f else 0f
+    val glideDuration = if (isSelected) 1100 else 1500
+    val vehicleTransition = rememberInfiniteTransition(label = "home_vehicle_glide_${category.id}")
+    val vehicleOffsetX by vehicleTransition.animateFloat(
+        initialValue = -glideDistance,
+        targetValue = glideDistance,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = glideDuration, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "home_vehicle_offset_${category.id}"
+    )
+    val vehicleOffsetY by vehicleTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = -bounceHeight,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = glideDuration, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "home_vehicle_bounce_${category.id}"
+    )
     val vibrantGreen = if (isDark) SafarLime else Color(0xFF16A34A)
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) vibrantGreen else {
@@ -1828,15 +1858,20 @@ private fun SleekVehicleCard(
                         .height(60.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    VehicleIllustration(
-                        category = category,
-                        width = 104.dp,
-                        height = 58.dp,
-                        cornerRadius = 11.dp,
-                        showBorder = false,
+                    Image(
+                        painter = painterResource(id = vehiclePhotoRes(category)),
+                        contentDescription = "${category.nameEn} ${stringResource(R.string.cd_vehicle_icon)}",
                         contentScale = ContentScale.Fit,
-                        stageColor = Color.White,
-                        innerPadding = 1.dp
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White)
+                            .padding(1.dp)
+                            .graphicsLayer {
+                                translationX = vehicleOffsetX.dp.toPx()
+                                translationY = vehicleOffsetY.dp.toPx()
+                            }
                     )
                 }
 
