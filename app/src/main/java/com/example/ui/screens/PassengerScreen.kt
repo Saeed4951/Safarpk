@@ -6,6 +6,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -1353,6 +1359,18 @@ private fun VehicleCategoryCard(
     strings: AppStrings,
     onClick: () -> Unit
 ) {
+    val glideDistance = if (isSelected) 5.dp else 3.dp
+    val vehicleTransition = rememberInfiniteTransition(label = "vehicle_glide_${category.id}")
+    val vehicleOffsetX by vehicleTransition.animateFloat(
+        initialValue = -glideDistance.value,
+        targetValue = glideDistance.value,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vehicle_offset_${category.id}"
+    )
+
     Surface(
         modifier = Modifier
             .width(152.dp)
@@ -1403,7 +1421,13 @@ private fun VehicleCategoryCard(
             }
 
             Spacer(Modifier.height(6.dp))
-            VehicleIllustration(category = category, width = 136.dp, height = 82.dp, cornerRadius = 12.dp)
+            VehicleIllustration(
+                category = category,
+                modifier = Modifier.offset(x = vehicleOffsetX.dp),
+                width = 136.dp,
+                height = 82.dp,
+                cornerRadius = 12.dp
+            )
             Spacer(Modifier.height(6.dp))
 
             Text(

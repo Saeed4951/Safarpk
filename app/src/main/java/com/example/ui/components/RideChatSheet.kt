@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -41,6 +42,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,10 +59,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +75,7 @@ import com.example.localization.AppStrings
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
+import com.example.ui.theme.SafarRed
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -188,6 +199,21 @@ fun RideChatBottomSheet(
         }
     }
 
+    fun toggleRecording() {
+        if (recorder != null) {
+            finishRecording()
+        } else if (
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            startRecording()
+        } else {
+            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     fun playVoiceMessage(message: RideMessageEntity) {
         playbackPlayer?.release()
         playbackFile?.delete()
@@ -249,9 +275,21 @@ fun RideChatBottomSheet(
     }
 
     val quickReplies = if (strings.isUrdu) {
-        listOf("میں گیٹ پر باہر ہوں", "۲ منٹ میں پہنچ رہا ہوں", "براہِ کرم صحیح نشانِ راہ بتائیں")
+        listOf(
+            "میں گیٹ پر باہر ہوں",
+            "۲ منٹ میں پہنچ رہا ہوں",
+            "چند منٹ میں پہنچ رہا ہوں",
+            "۵ منٹ میں پہنچ رہا ہوں",
+            "براہِ کرم صحیح نشانِ راہ بتائیں"
+        )
     } else {
-        listOf("I am outside at the gate", "Arriving in 2 mins", "Please share exact landmark")
+        listOf(
+            "I am outside at the gate",
+            "Arriving in 2 mins",
+            "Arriving in few minutes",
+            "Arriving in 5 minutes",
+            "Please share exact landmark"
+        )
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -385,39 +423,11 @@ fun RideChatBottomSheet(
 
             Spacer(Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = {
-                        if (recorder != null) {
-                            finishRecording()
-                        } else if (
-                            androidx.core.content.ContextCompat.checkSelfPermission(
-                                context,
-                                android.Manifest.permission.RECORD_AUDIO
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) {
-                            startRecording()
-                        } else {
-                            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    modifier = Modifier.weight(1f).testTag("voice_record_button")
+            if (!phoneNumber.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(
-                        text = if (recorder != null) {
-                            if (strings.isUrdu) "ریکارڈنگ روکیں" else "Stop Recording"
-                        } else {
-                            "🎤 Hold / Tap to Record Voice"
-                        },
-                        fontSize = 11.sp
-                    )
-                }
-                if (!phoneNumber.isNullOrBlank()) {
                     Button(
                         onClick = onCall,
                         modifier = Modifier.testTag("ride_chat_call_button")
@@ -477,6 +487,77 @@ fun RideChatBottomSheet(
                     value = draft,
                     onValueChange = { draft = it },
                     placeholder = { Text(strings.chatPlaceholder, fontSize = 13.sp) },
+                    trailingIcon = {
+                        val isRecording = recorder != null
+                        val micTransition = rememberInfiniteTransition(label = "chat_mic_pulse")
+                        val micScale by micTransition.animateFloat(
+                            initialValue = 1f,
+                            targetValue = 1.15f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(
+                                    durationMillis = if (isRecording) 520 else 1000,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "chat_mic_scale"
+                        )
+                        val glowAlpha by micTransition.animateFloat(
+                            initialValue = if (isRecording) 0.3f else 0.12f,
+                            targetValue = if (isRecording) 0.58f else 0.28f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(
+                                    durationMillis = if (isRecording) 520 else 1000,
+                                    easing = FastOutSlowInEasing
+                                ),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "chat_mic_glow"
+                        )
+                        val micColor = if (isRecording) SafarRed else SafarLime
+
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .scale(micScale)
+                                .shadow(
+                                    elevation = if (isRecording) 12.dp else 7.dp,
+                                    shape = CircleShape,
+                                    ambientColor = micColor,
+                                    spotColor = micColor
+                                )
+                                .clip(CircleShape)
+                                .background(micColor.copy(alpha = glowAlpha))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        toggleRecording()
+                                    }
+                                )
+                                .testTag("voice_record_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(micColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = if (isRecording) {
+                                        if (strings.isUrdu) "ریکارڈنگ روکیں" else "Stop recording"
+                                    } else {
+                                        if (strings.isUrdu) "وائس پیغام ریکارڈ کریں" else "Record voice message"
+                                    },
+                                    tint = if (isRecording) Color.White else SafarLimeInk,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
