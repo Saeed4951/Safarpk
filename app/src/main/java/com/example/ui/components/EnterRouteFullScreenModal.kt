@@ -167,6 +167,7 @@ fun EnterRouteFullScreenModal(
         )
     }
     var destinationChosen by remember { mutableStateOf(initialDestinationChosen) }
+    var isDestinationConfirmed by remember { mutableStateOf(false) }
     var isTypingRoute by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableStateOf("SUGGESTED") } // "SUGGESTED" | "SAVED"
     var savedPlaces by remember { mutableStateOf(SavedPlacesStore.load(context)) }
@@ -209,6 +210,7 @@ fun EnterRouteFullScreenModal(
 
     fun finishDestinationSelection() {
         destinationChosen = true
+        isDestinationConfirmed = true
         isTypingRoute = false
         focusManager.clearFocus(force = true)
         keyboard?.hide()
@@ -447,6 +449,7 @@ fun EnterRouteFullScreenModal(
                                 value = toText,
                                 onValueChange = {
                                     toText = it
+                                    isDestinationConfirmed = false
                                     activeField = "TO"
                                 },
                                 placeholder = if (strings.isUrdu) "کہاں جانا ہے؟ (گاؤں یا شہر)" else "To (Any village, town or city in PK)",
@@ -467,6 +470,7 @@ fun EnterRouteFullScreenModal(
                                     isTypingRoute = true
                                     toText = ""
                                     destinationChosen = false
+                                    isDestinationConfirmed = false
                                     activeField = "TO"
                                 },
                                 trailingAction = {
@@ -954,7 +958,7 @@ fun EnterRouteFullScreenModal(
 
                 // 5. Pinned Offer Your Fare bar (Saver / Fair / Fast + -20 / +20) and Find a Driver button
                 AnimatedVisibility(
-                    visible = destinationChosen || toText.isNotBlank(),
+                    visible = isDestinationConfirmed,
                     enter = slideInFromBottom() + fadeIn(tween(200)) + expandVertically(),
                     exit = fadeOut(tween(150)) + shrinkVertically()
                 ) {
