@@ -11,7 +11,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,10 +83,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1808,42 +1805,6 @@ private fun SleekVehicleCard(
         ),
         label = "home_vehicle_bounce_${category.id}"
     )
-    val vehicleRotationY by vehicleTransition.animateFloat(
-        initialValue = 16f,
-        targetValue = 18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = glideDuration, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "home_vehicle_rotation_y_${category.id}"
-    )
-    val vehicleRotationZ by vehicleTransition.animateFloat(
-        initialValue = -3f,
-        targetValue = -4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = glideDuration, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "home_vehicle_rotation_z_${category.id}"
-    )
-    val headlightGlow by vehicleTransition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "home_vehicle_headlight_${category.id}"
-    )
-    val indicatorAlpha by vehicleTransition.animateFloat(
-        initialValue = 0.12f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "home_vehicle_indicators_${category.id}"
-    )
     val vibrantGreen = if (isDark) SafarLime else Color(0xFF16A34A)
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) vibrantGreen else {
@@ -1869,7 +1830,7 @@ private fun SleekVehicleCard(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (category == VehicleCategory.AC_RIDE) Color.Transparent else bgColor,
+        color = bgColor,
         shadowElevation = cardElevation,
         modifier = Modifier
             .width(128.dp)
@@ -1882,24 +1843,7 @@ private fun SleekVehicleCard(
             .clickable(onClick = onClick)
             .testTag("vehicle_${category.id.lowercase()}")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    if (category == VehicleCategory.AC_RIDE) {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF34D399),
-                                Color(0xFFA7F3D0),
-                                Color(0xFFFDE68A),
-                                Color(0xFF7DD3FC)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(listOf(bgColor, bgColor))
-                    }
-                )
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1914,107 +1858,21 @@ private fun SleekVehicleCard(
                         .height(60.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(id = vehiclePhotoRes(category)),
+                        contentDescription = "${category.nameEn} ${stringResource(R.string.cd_vehicle_icon)}",
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .width(104.dp)
                             .height(58.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(Color.White)
+                            .padding(1.dp)
                             .graphicsLayer {
                                 translationX = vehicleOffsetX.dp.toPx()
                                 translationY = vehicleOffsetY.dp.toPx()
-                                rotationY = vehicleRotationY
-                                rotationZ = vehicleRotationZ
-                                cameraDistance = 12f * density
                             }
-                    ) {
-                        Image(
-                            painter = painterResource(id = vehiclePhotoRes(category)),
-                            contentDescription = "${category.nameEn} ${stringResource(R.string.cd_vehicle_icon)}",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(1.dp)
-                        )
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val frontX = size.width * 0.83f
-                            val indicatorY = size.height * 0.68f
-                            val indicators = listOf(
-                                Offset(size.width * 0.14f, indicatorY),
-                                Offset(size.width * 0.20f, indicatorY),
-                                Offset(size.width * 0.80f, indicatorY),
-                                Offset(size.width * 0.86f, indicatorY)
-                            )
-                            val beamLength = 21.dp.toPx()
-
-                            listOf(size.height * 0.54f, size.height * 0.62f).forEach { beamY ->
-                                val beamEndX = (frontX + beamLength).coerceAtMost(size.width)
-                                val beam = Path().apply {
-                                    moveTo(frontX, beamY)
-                                    lineTo(beamEndX, beamY - 5.dp.toPx())
-                                    lineTo(beamEndX, beamY + 5.dp.toPx())
-                                    close()
-                                }
-                                drawPath(
-                                    path = beam,
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = headlightGlow * 0.88f),
-                                            Color(0xFFEAF8FF).copy(alpha = headlightGlow * 0.08f),
-                                            Color.Transparent
-                                        ),
-                                        startX = frontX,
-                                        endX = beamEndX
-                                    )
-                                )
-                            }
-
-                            listOf(
-                                Offset(frontX, size.height * 0.55f),
-                                Offset(frontX, size.height * 0.63f)
-                            ).forEach { headlight ->
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = headlightGlow),
-                                            Color(0xFFEAF8FF).copy(alpha = headlightGlow * 0.42f),
-                                            Color.Transparent
-                                        ),
-                                        center = headlight,
-                                        radius = 6.dp.toPx()
-                                    ),
-                                    radius = 6.dp.toPx(),
-                                    center = headlight
-                                )
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = 1.6.dp.toPx(),
-                                    center = headlight
-                                )
-                            }
-
-                            indicators.forEach { indicator ->
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFFFFB02E).copy(alpha = indicatorAlpha * 0.95f),
-                                            Color(0xFFFF7618).copy(alpha = indicatorAlpha * 0.42f),
-                                            Color.Transparent
-                                        ),
-                                        center = indicator,
-                                        radius = 6.dp.toPx()
-                                    ),
-                                    radius = 6.dp.toPx(),
-                                    center = indicator
-                                )
-                                drawCircle(
-                                    color = Color(0xFFFFA52F).copy(alpha = indicatorAlpha),
-                                    radius = 1.8.dp.toPx(),
-                                    center = indicator
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
 
                 Text(
