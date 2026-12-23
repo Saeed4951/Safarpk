@@ -482,7 +482,7 @@ fun DriverOnboardingCard(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TopUpRequestBottomSheet(
+fun TopUpRequestBottomSheetInOnboarding(
     strings: AppStrings,
     onSubmit: (amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
     onDismiss: () -> Unit
@@ -721,7 +721,7 @@ fun TopUpRequestBottomSheet(
 }
 
 @Composable
-fun TopUpStatusRowCard(
+fun TopUpStatusRowCardInOnboarding(
     request: WalletTopUpRequest,
     strings: AppStrings
 ) {
@@ -784,7 +784,6 @@ fun TopUpStatusRowCard(
             }
         }
     }
-}
 }
 
 private suspend fun compressProofImage(context: Context, uri: Uri): Pair<String, ImageBitmap>? =

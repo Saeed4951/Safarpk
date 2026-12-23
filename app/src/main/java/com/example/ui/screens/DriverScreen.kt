@@ -180,6 +180,7 @@ fun DriverScreen(
                     onSubmit = onRegisterDriver
                 )
             }
+
         }
         return
     }
@@ -2033,6 +2034,149 @@ private fun DriverWalletTab(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TopUpRequestBottomSheet(
+    strings: AppStrings,
+    onSubmit: (amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedMethod by remember { mutableStateOf("EASYPAISA") }
+    var amountText by remember { mutableStateOf("500") }
+    var tidText by remember { mutableStateOf("") }
+    var errText by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = strings.topUpWallet,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("EASYPAISA" to "EasyPaisa", "JAZZCASH" to "JazzCash").forEach { (key, label) ->
+                    FilterChip(
+                        selected = selectedMethod == key,
+                        onClick = { selectedMethod = key },
+                        label = { Text(label, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = SafarEmerald,
+                            selectedLabelColor = SafarLime
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { if (it.all(Char::isDigit) && it.length <= 6) amountText = it },
+                label = { Text(if (strings.isUrdu) "رقم (روپے)" else "Amount (PKR)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = tidText,
+                onValueChange = { if (it.length <= 36) tidText = it },
+                label = { Text(if (strings.isUrdu) "ٹرانزیکشن آئی ڈی (TID)" else "EasyPaisa / JazzCash TID") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            errText?.let {
+                Text(it, color = SafarRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+
+            Button(
+                onClick = {
+                    val amount = amountText.toIntOrNull() ?: 0
+                    val tid = tidText.trim()
+                    when {
+                        amount < 100 -> errText = if (strings.isUrdu) {
+                            "کم از کم Rs 100 درج کریں"
+                        } else {
+                            "Minimum top-up amount is Rs 100"
+                        }
+                        tid.length < 4 -> errText = if (strings.isUrdu) {
+                            "درست TID درج کریں (کم از کم 4 حروف)"
+                        } else {
+                            "Enter a valid Transaction ID (min 4 characters)"
+                        }
+                        else -> {
+                            errText = null
+                            onSubmit(amount, selectedMethod, tid, null)
+                            onDismiss()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+            ) {
+                Text(
+                    text = if (strings.isUrdu) "ٹاپ اپ درخواست جمع کریں" else "Submit Top-Up Request",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+fun TopUpStatusRowCard(
+    request: WalletTopUpRequest,
+    strings: AppStrings
+) {
+    val (color, label) = when (request.status) {
+        "APPROVED" -> SafarEmeraldVibrant to (if (strings.isUrdu) "منظور شدہ" else "Approved")
+        "REJECTED" -> SafarRed to (if (strings.isUrdu) "مسترد" else "Rejected")
+        else -> SafarAmber to (if (strings.isUrdu) "زیر التواء" else "Pending")
+    }
+    val methodLabel = if (request.method == "JAZZCASH") "JazzCash" else "EasyPaisa"
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "$methodLabel • ${strings.pkrPrefix} ${request.amountPkr}",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    text = "TID: ${request.referenceTid}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = 0.14f)) {
+                Text(
+                    text = label,
+                    color = color,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
     }
