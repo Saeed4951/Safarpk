@@ -211,7 +211,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
-      getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut
+      getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, signOut
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
     import {
       collection, doc, getDoc, getFirestore, onSnapshot, runTransaction,
@@ -257,7 +257,7 @@
     }
 
     function loadFirebaseConfig() {
-      const raw = localStorage.getItem("safarpk.firebase.webConfig");
+      const raw = ('{"apiKey":"AIzaSyBiJt1mxgyMEeL9GRF9552zjb-LwuF-ll0","authDomain":"https://firebaseapp.com","projectId":"gen-lang-client-0659471683","appId":"1:797535415467:web:075aa0e36c45a0a53d1bee"}') || localStorage.getItem("safarpk.firebase.webConfig");
       if (!raw) return null;
       try {
         const config = JSON.parse(raw);
@@ -419,7 +419,7 @@
         return;
       }
       try {
-        await signInWithPopup(auth, new GoogleAuthProvider());
+        await signInWithRedirect(auth, new GoogleAuthProvider());
       } catch (error) {
         $("signin-notice").textContent = `Sign-in failed: ${error.message}`;
         $("signin-notice").classList.add("error");
