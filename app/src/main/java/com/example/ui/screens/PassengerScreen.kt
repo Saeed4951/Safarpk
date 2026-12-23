@@ -111,6 +111,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1386,6 +1387,24 @@ private fun VehicleCategoryCard(
         ),
         label = "vehicle_bounce_${category.id}"
     )
+    val indicatorAlpha by vehicleTransition.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vehicle_indicators_${category.id}"
+    )
+    val headlightGlow by vehicleTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vehicle_headlights_${category.id}"
+    )
     val roadDashOffset by vehicleTransition.animateFloat(
         initialValue = 0f,
         targetValue = 15f,
@@ -1395,6 +1414,14 @@ private fun VehicleCategoryCard(
         ),
         label = "road_dash_${category.id}"
     )
+    val vehicleMotionModifier = Modifier.graphicsLayer {
+        val glideProgress = vehicleOffsetX / glideDistance
+        translationX = vehicleOffsetX.dp.toPx()
+        translationY = vehicleOffsetY.dp.toPx()
+        rotationY = -5f - glideProgress * (if (isSelected) 2f else 1.5f)
+        rotationZ = glideProgress * (if (isSelected) 1.8f else 1f)
+        cameraDistance = 12f * density
+    }
 
     Surface(
         modifier = Modifier
@@ -1408,92 +1435,202 @@ private fun VehicleCategoryCard(
                 shape = RoundedCornerShape(18.dp)
             )
             .clickable(onClick = onClick),
-        color = if (isSelected) SafarLime.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+        color = if (category == VehicleCategory.AC_RIDE) {
+            Color.Transparent
+        } else if (isSelected) {
+            SafarLime.copy(alpha = 0.22f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         tonalElevation = if (isSelected) 3.dp else 1.dp,
         shape = RoundedCornerShape(18.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = when (category) {
-                        VehicleCategory.AC_RIDE -> SafarSky.copy(alpha = 0.16f)
-                        VehicleCategory.PREMIUM_COMFORT -> SafarAmber.copy(alpha = 0.20f)
-                        else -> SafarEmerald.copy(alpha = 0.12f)
-                    }
-                ) {
-                    Text(
-                        text = if (strings.isUrdu) category.tagUr else category.tagEn,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        maxLines = 1
+        Box(
+            modifier = Modifier.background(
+                if (category == VehicleCategory.AC_RIDE) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFFD8F8EA),
+                            Color(0xFFDDF2FF)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            if (isSelected) SafarLime.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
+                            if (isSelected) SafarEmeraldVibrant.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+                        )
                     )
                 }
-                Text(
-                    text = "${category.etaMin}m",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .width(136.dp)
-                    .height(82.dp)
-                    .clipToBounds(),
-                contentAlignment = Alignment.Center
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                VehicleIllustration(
-                    category = category,
-                    width = 136.dp,
-                    height = 82.dp,
-                    cornerRadius = 12.dp,
-                    imageModifier = Modifier.graphicsLayer {
-                        translationX = vehicleOffsetX.dp.toPx()
-                        translationY = vehicleOffsetY.dp.toPx()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = when (category) {
+                            VehicleCategory.AC_RIDE -> SafarEmeraldVibrant.copy(alpha = 0.16f)
+                            VehicleCategory.PREMIUM_COMFORT -> SafarAmber.copy(alpha = 0.20f)
+                            else -> SafarEmerald.copy(alpha = 0.12f)
+                        }
+                    ) {
+                        Text(
+                            text = if (strings.isUrdu) category.tagUr else category.tagEn,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            maxLines = 1
+                        )
                     }
-                )
-                if (isSelected) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val dashEffect = PathEffect.dashPathEffect(
-                            floatArrayOf(8.dp.toPx(), 7.dp.toPx()),
-                            roadDashOffset.dp.toPx()
+                    Text(
+                        text = "${category.etaMin}m",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .width(136.dp)
+                        .height(82.dp)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    VehicleIllustration(
+                        category = category,
+                        width = 136.dp,
+                        height = 82.dp,
+                        cornerRadius = 12.dp,
+                        imageModifier = vehicleMotionModifier
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(vehicleMotionModifier)
+                    ) {
+                        if (category == VehicleCategory.AC_RIDE) {
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF31B68A).copy(alpha = 0.09f),
+                                        Color(0xFF8DDCF2).copy(alpha = 0.12f),
+                                        Color.Transparent
+                                    ),
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
+                                )
+                            )
+                            drawLine(
+                                color = Color(0xFF258F91).copy(alpha = 0.56f),
+                                start = Offset(size.width * 0.28f, size.height * 0.15f),
+                                end = Offset(size.width * 0.72f, size.height * 0.15f),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
+
+                        val headlightX = size.width * 0.84f
+                        val headlightY = size.height * 0.53f
+                        val beam = Path().apply {
+                            moveTo(headlightX, headlightY)
+                            lineTo(size.width, headlightY - 13.dp.toPx())
+                            lineTo(size.width, headlightY + 13.dp.toPx())
+                            close()
+                        }
+                        drawPath(
+                            path = beam,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = headlightGlow * 0.34f),
+                                    Color.White.copy(alpha = headlightGlow * 0.025f)
+                                ),
+                                startX = headlightX,
+                                endX = size.width
+                            )
                         )
-                        drawLine(
-                            color = SafarEmeraldVibrant.copy(alpha = 0.6f),
-                            start = Offset(8.dp.toPx(), size.height - 2.dp.toPx()),
-                            end = Offset(size.width - 8.dp.toPx(), size.height - 2.dp.toPx()),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = dashEffect
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = headlightGlow * 0.88f),
+                                    Color(0xFFEAF8FF).copy(alpha = headlightGlow * 0.28f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(headlightX, headlightY),
+                                radius = 8.dp.toPx()
+                            ),
+                            radius = 8.dp.toPx(),
+                            center = Offset(headlightX, headlightY)
                         )
+                        drawCircle(
+                            color = Color(0xFFFFFFFF).copy(alpha = 0.95f),
+                            radius = 2.dp.toPx(),
+                            center = Offset(headlightX, headlightY)
+                        )
+
+                        listOf(
+                            Offset(size.width * 0.16f, size.height * 0.61f),
+                            Offset(size.width * 0.84f, size.height * 0.61f)
+                        ).forEach { indicator ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFFFFA52F).copy(alpha = indicatorAlpha * 0.86f),
+                                        Color(0xFFFF7A18).copy(alpha = indicatorAlpha * 0.30f),
+                                        Color.Transparent
+                                    ),
+                                    center = indicator,
+                                    radius = 7.dp.toPx()
+                                ),
+                                radius = 7.dp.toPx(),
+                                center = indicator
+                            )
+                            drawCircle(
+                                color = Color(0xFFFFA52F).copy(alpha = indicatorAlpha),
+                                radius = 1.8.dp.toPx(),
+                                center = indicator
+                            )
+                        }
+                    }
+                    if (isSelected) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val dashEffect = PathEffect.dashPathEffect(
+                                floatArrayOf(8.dp.toPx(), 7.dp.toPx()),
+                                roadDashOffset.dp.toPx()
+                            )
+                            drawLine(
+                                color = SafarEmeraldVibrant.copy(alpha = 0.6f),
+                                start = Offset(8.dp.toPx(), size.height - 2.dp.toPx()),
+                                end = Offset(size.width - 8.dp.toPx(), size.height - 2.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                                pathEffect = dashEffect
+                            )
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(6.dp))
 
-            Text(
-                text = if (strings.isUrdu) category.nameUr else category.nameEn,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 13.sp,
-                maxLines = 1
-            )
-            Text(
-                text = "${strings.pkrPrefix} $estimatedFare",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp
-            )
+                Text(
+                    text = if (strings.isUrdu) category.nameUr else category.nameEn,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${strings.pkrPrefix} $estimatedFare",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }
