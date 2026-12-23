@@ -785,6 +785,7 @@ fun TopUpStatusRowCard(
         }
     }
 }
+}
 
 private suspend fun compressProofImage(context: Context, uri: Uri): Pair<String, ImageBitmap>? =
     withContext(Dispatchers.IO) {
