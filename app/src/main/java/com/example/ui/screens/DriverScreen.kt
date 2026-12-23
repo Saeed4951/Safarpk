@@ -937,7 +937,7 @@ fun DriverScreen(
     if (showTopUpSheet) {
         TopUpRequestBottomSheet(
             strings = strings,
-            onSubmit = { amount, method, tid, proofBase64 ->
+            onSubmit = { amount: Int, method: String, tid: String, proofBase64: String? ->
                 onSubmitTopUpRequest(activeDriver.id, amount, method, tid, proofBase64)
             },
             onDismiss = { showTopUpSheet = false }

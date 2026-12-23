@@ -258,25 +258,6 @@ class FirestoreSafarRepository(
             }
         }
 
-        fun observeOwnedDrivers(uid: String): Flow<List<DriverEntity>> {
-            if (uid.isBlank()) return flowOf(emptyList())
-            return db.collection("drivers")
-                .whereEqualTo("ownerUid", uid)
-                .limit(15L)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(DriverDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.rating }
-                        .map { doc ->
-                            driverMetaByDoc[doc.id] = doc
-                            doc.toEntity(
-                                numericId = driverIds.toLong(doc.id),
-                                phone = driverPhoneCache[doc.id] ?: ""
-                            )
-                        }
-                }
-                .handleStreamError(uid, OperationType.LIST, "drivers?ownerUid=$uid")
-        }
         return baseFlow.map { docs ->
             docs.sortedByDescending { it.rating }.map { doc ->
                 driverMetaByDoc[doc.id] = doc
@@ -284,6 +265,26 @@ class FirestoreSafarRepository(
                 doc.toEntity(numericId = driverIds.toLong(doc.id), phone = phone)
             }
         }
+    }
+
+    fun observeOwnedDrivers(uid: String): Flow<List<DriverEntity>> {
+        if (uid.isBlank()) return flowOf(emptyList())
+        return db.collection("drivers")
+            .whereEqualTo("ownerUid", uid)
+            .limit(15L)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(DriverDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.rating }
+                    .map { doc ->
+                        driverMetaByDoc[doc.id] = doc
+                        doc.toEntity(
+                            numericId = driverIds.toLong(doc.id),
+                            phone = driverPhoneCache[doc.id] ?: ""
+                        )
+                    }
+            }
+            .handleStreamError(uid, OperationType.LIST, "drivers?ownerUid=$uid")
     }
 
     fun observeRides(uid: String, isAdmin: Boolean): Flow<List<RideRequestEntity>> {
