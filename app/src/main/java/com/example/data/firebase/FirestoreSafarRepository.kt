@@ -806,7 +806,7 @@ class FirestoreSafarRepository(
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                docRef.set(driverPayload).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1490,8 +1490,7 @@ class FirestoreSafarRepository(
             if (!autoApproveForAdmin && !verificationDocuments.isComplete) {
                 return Result.failure(IllegalArgumentException("All driver verification photos are required"))
             }
-            docRef.set(
-                mapOf(
+            val driverPayload = mapOf(
                     "ownerUid" to uid,
                     "name" to cleanName,
                     "vehicleCategory" to category.id,
@@ -1512,7 +1511,7 @@ class FirestoreSafarRepository(
                     "freeCityToCityLeft" to PeshawarData.FREE_CITY_TO_CITY_TRIAL_RIDES.toLong(),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
+            )
             val contactPayload = mapOf<String, Any?>(
                 "ownerUid" to uid,
                 "phone" to cleanPhone,

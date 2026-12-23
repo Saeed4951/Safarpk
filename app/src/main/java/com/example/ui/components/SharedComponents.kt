@@ -49,12 +49,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -84,7 +86,7 @@ fun DriverAvatar(
 ) {
     val resId = if (avatarKey == "avatar_2") R.drawable.img_driver_avatar_2_1797676213370
     else R.drawable.img_driver_avatar_1_1797676212478
-    val photo = remember(photoBase64) {
+    val photo: ImageBitmap? = remember(photoBase64) {
         runCatching {
             if (photoBase64.isBlank()) null
             else {
