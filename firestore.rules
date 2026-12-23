@@ -27,14 +27,25 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function currentUserRole() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isSignedIn() && exists(userPath) ? get(userPath).data.role : 'customer';
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && currentUserRole() == 'super_admin';
+    }
+
+    function isOfficeStaff() {
+      return isSignedIn() && currentUserRole() == 'office_staff';
+    }
+
+    function isAdminViewer() {
+      return isSuperAdmin() || isOfficeStaff();
+    }
+
     function isAdmin() {
-      return isSignedIn() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        ('email' in request.auth.token &&
-          'email_verified' in request.auth.token &&
-          request.auth.token.email == 'saeedlkurram@gmail.com' &&
-          request.auth.token.email_verified == true)
-      );
+      return isSuperAdmin();
     }
 
     function isValidTimestamp(ts) {
@@ -74,6 +85,8 @@ service cloud.firestore {
         data.activeRole in ['PASSENGER', 'DRIVER', 'ADMIN'] &&
         data.activeLanguage in ['en', 'ur'] &&
         data.darkMode is bool &&
+        (!('role' in data) || data.role in ['customer', 'driver', 'office_staff', 'super_admin']) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2048)) &&
         (!('blocked' in data) || data.blocked is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -304,24 +317,26 @@ service cloud.firestore {
 
     // --- USERS & PRIVATE WALLET LEDGER ---
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdminViewer());
       allow list: if isAdmin();
 
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         incoming().userId == request.auth.uid &&
         incoming().keys().hasAll(['userId', 'displayName', 'activeRole', 'activeLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'activeRole', 'activeLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'photoUrl', 'activeRole', 'activeLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming());
 
       allow update: if isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt && (
-          (isAdmin() &&
+          (isSuperAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['blocked', 'updatedAt'])) ||
+          (isSuperAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])) ||
           (isOwner(userId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'activeRole', 'activeLanguage', 'darkMode', 'updatedAt']))
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'photoUrl', 'activeRole', 'activeLanguage', 'darkMode', 'updatedAt']))
         );
 
       allow delete: if isOwner(userId) && isValidId(userId);
@@ -345,7 +360,8 @@ service cloud.firestore {
 
     // --- GLOBAL CONFIG ---
     match /config/{configId} {
-      allow get: if isSignedIn() && isValidId(configId);
+      allow get: if isSignedIn() && isValidId(configId) &&
+        (configId == 'global' || (configId == 'admin_security' && isAdminViewer()));
       allow list: if false;
 
       allow create: if isAdmin() &&
@@ -370,12 +386,12 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(driverId) && (
         existing().approved == true ||
         existing().ownerUid == request.auth.uid ||
-        isAdmin()
+        isAdminViewer()
       );
       allow list: if isSignedIn() && (
         resource.data.approved == true ||
         resource.data.ownerUid == request.auth.uid ||
-        isAdmin()
+        isAdminViewer()
       );
 
       allow create: if isSignedIn() &&
@@ -404,6 +420,23 @@ service cloud.firestore {
         incoming().ownerUid == existing().ownerUid &&
         incoming().createdAt == existing().createdAt && (
           isAdmin() ||
+          (isOfficeStaff() &&
+            existing().approved == false &&
+            incoming().approved == true &&
+            incoming().kycStatus == 'APPROVED' &&
+            incoming().blocked == existing().blocked &&
+            incoming().walletBalancePkr == existing().walletBalancePkr &&
+            incoming().tripsCount == existing().tripsCount &&
+            incoming().totalCommissionPaidPkr == existing().totalCommissionPaidPkr &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'approved', 'kycStatus', 'updatedAt', 'freeIntracityLeft', 'freeCityToCityLeft'
+            ]) &&
+            (!('freeIntracityLeft' in existing()) ||
+              incoming().freeIntracityLeft == existing().freeIntracityLeft) &&
+            (!('freeCityToCityLeft' in existing()) ||
+              incoming().freeCityToCityLeft == existing().freeCityToCityLeft) &&
+            (!('freeIntracityLeft' in incoming()) || incoming().freeIntracityLeft == 10) &&
+            (!('freeCityToCityLeft' in incoming()) || incoming().freeCityToCityLeft == 3)) ||
           (existing().ownerUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'vehicleCategory', 'vehicleModel', 'vehicleYear', 'vehiclePlate',
@@ -422,7 +455,10 @@ service cloud.firestore {
 
       match /private/{docId} {
         allow get: if isSignedIn() && isValidId(driverId) && isValidId(docId) && (
-          existing().ownerUid == request.auth.uid || isAdmin()
+          existing().ownerUid == request.auth.uid ||
+          isSuperAdmin() ||
+          (isOfficeStaff() &&
+            get(/databases/$(database)/documents/drivers/$(driverId)).data.approved == false)
         );
         allow list: if false;
 
@@ -441,7 +477,7 @@ service cloud.firestore {
           isValidDriverContact(incoming()) &&
           incoming().ownerUid == existing().ownerUid &&
           incoming().createdAt == existing().createdAt &&
-          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          (existing().ownerUid == request.auth.uid || isSuperAdmin()) &&
           incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidId(driverId) && isValidId(docId) && (
@@ -487,13 +523,13 @@ service cloud.firestore {
         existing().passengerUid == request.auth.uid ||
         existing().acceptedDriverUid == request.auth.uid ||
         existing().status == 'OPEN' ||
-        isAdmin()
+        isAdminViewer()
       );
       allow list: if isSignedIn() && (
         resource.data.passengerUid == request.auth.uid ||
         resource.data.acceptedDriverUid == request.auth.uid ||
         resource.data.status == 'OPEN' ||
-        isAdmin()
+        isAdminViewer()
       );
 
       allow create: if isSignedIn() &&

@@ -97,6 +97,121 @@ class FirestoreSafarRepository(
             .handleStreamError(uid, OperationType.GET, path)
     }
 
+    suspend fun verifyOfficePin(pin: String): Boolean {
+        require(pin.length == 6 && pin.all(Char::isDigit)) { "Office PIN must be six digits" }
+        val snapshot = db.collection("config").document("admin_security").get().await()
+        val officePin = snapshot.getString("officePin")
+            ?: throw IllegalStateException("Office PIN is not configured in config/admin_security")
+        return officePin == pin
+    }
+
+    suspend fun updateUserProfile(displayName: String, phone: String): Result<Unit> {
+        val uid = requireUserId()
+        val path = "users/$uid"
+        return try {
+            db.document(path).update(
+                mapOf(
+                    "displayName" to displayName.trim().take(80),
+                    "phone" to phone.trim().take(24),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateBaseFare(category: String, amountPkr: Int): Result<Unit> {
+        val minimumFare = when (category) {
+            "ECONOMY" -> 200
+            "AC_RIDE" -> 280
+            "CITY_TO_CITY" -> 500
+            "RICKSHAW" -> 120
+            "MOTO" -> 60
+            else -> return Result.failure(IllegalArgumentException("Invalid fare category"))
+        }
+        if (amountPkr !in minimumFare..100_000) {
+            return Result.failure(IllegalArgumentException("Fare is outside the allowed range"))
+        }
+        val path = "config/global"
+        return try {
+            val uid = requireUserId()
+            val userRole = db.collection("users").document(uid).get().await().getString("role")
+            check(userRole == "super_admin") { "Only super admins can update fares" }
+            val configRef = db.document(path)
+            val snapshot = configRef.get().await()
+            val existing = snapshot.get("baseFaresPkr") as? Map<*, *>
+            val baseFares = defaultBaseFaresPkr().mapValues { (key, defaultValue) ->
+                (existing?.get(key) as? Number)?.toLong() ?: defaultValue
+            }.toMutableMap()
+            baseFares[category] = amountPkr.toLong()
+            if (snapshot.exists()) {
+                configRef.update(
+                    mapOf(
+                        "baseFaresPkr" to baseFares,
+                        "updatedBy" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                configRef.set(
+                    mapOf(
+                        "commissionPercent" to 10L,
+                        "baseFaresPkr" to baseFares,
+                        "updatedBy" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observePassengerRideCount(uid: String): Flow<Int> {
+        if (uid.isBlank()) return flowOf(0)
+        return db.collection("rides")
+            .whereEqualTo("passengerUid", uid)
+            .limit(1000L)
+            .snapshots()
+            .map { it.size() }
+            .handleStreamError(uid, OperationType.LIST, "rides?passengerUid=$uid")
+    }
+
+    suspend fun setUserRole(targetUid: String, role: String): Result<Unit> {
+        if (role !in setOf("customer", "driver", "office_staff", "super_admin")) {
+            return Result.failure(IllegalArgumentException("Invalid user role"))
+        }
+        if (targetUid.isBlank()) return Result.failure(IllegalArgumentException("User ID missing"))
+        val path = "users/$targetUid"
+        return try {
+            val uid = requireUserId()
+            val actorRole = db.collection("users").document(uid).get().await().getString("role")
+            check(actorRole == "super_admin") { "Only super admins can manage staff roles" }
+            db.document(path).update(
+                mapOf(
+                    "role" to role,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     fun observeGlobalConfig(uid: String): Flow<AppConfigDoc?> {
         if (uid.isBlank()) return flowOf(null)
         val path = "config/global"
@@ -141,6 +256,26 @@ class FirestoreSafarRepository(
             combine(approvedFlow, ownedFlow) { approved, owned ->
                 (approved + owned).distinctBy { it.id }
             }
+        }
+
+        fun observeOwnedDrivers(uid: String): Flow<List<DriverEntity>> {
+            if (uid.isBlank()) return flowOf(emptyList())
+            return db.collection("drivers")
+                .whereEqualTo("ownerUid", uid)
+                .limit(15L)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DriverDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.rating }
+                        .map { doc ->
+                            driverMetaByDoc[doc.id] = doc
+                            doc.toEntity(
+                                numericId = driverIds.toLong(doc.id),
+                                phone = driverPhoneCache[doc.id] ?: ""
+                            )
+                        }
+                }
+                .handleStreamError(uid, OperationType.LIST, "drivers?ownerUid=$uid")
         }
         return baseFlow.map { docs ->
             docs.sortedByDescending { it.rating }.map { doc ->
@@ -351,7 +486,7 @@ class FirestoreSafarRepository(
         uid: String,
         displayName: String,
         email: String,
-        isAdmin: Boolean
+        photoUrl: String
     ): Result<Unit> {
         return try {
             val activeUid = requireUserId()
@@ -364,6 +499,7 @@ class FirestoreSafarRepository(
                     "userId" to uid,
                     "displayName" to safeName,
                     "email" to email.trim().take(120).takeIf { it.isNotEmpty() },
+                    "photoUrl" to photoUrl.trim().take(2048).takeIf { it.isNotEmpty() },
                     "activeRole" to "PASSENGER",
                     "activeLanguage" to "en",
                     "darkMode" to false,
@@ -371,10 +507,17 @@ class FirestoreSafarRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 userRef.set(payload).await()
+            } else if (photoUrl.isNotBlank() && userSnap.getString("photoUrl") != photoUrl) {
+                userRef.update(
+                    mapOf(
+                        "photoUrl" to photoUrl.take(2048),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
 
             // Ensure global config exists when admin signs in
-            if (isAdmin) {
+            if (userSnap.getString("role") == "super_admin") {
                 val configRef = db.collection("config").document("global")
                 if (!configRef.get().await().exists()) {
                     configRef.set(

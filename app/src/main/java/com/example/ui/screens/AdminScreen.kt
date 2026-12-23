@@ -108,12 +108,16 @@ fun AdminScreen(
     rides: List<RideRequestEntity>,
     drivers: List<DriverEntity>,
     users: List<UserProfileDoc> = emptyList(),
+    isSuperAdmin: Boolean = false,
     topUpRequests: List<WalletTopUpRequest>,
     commissionPercent: Int,
+    baseFaresPkr: Map<String, Int> = emptyMap(),
     onUpdateCommission: (Int) -> Unit,
+    onUpdateBaseFare: (String, Int) -> Unit = { _, _ -> },
     onApproveDriver: (Long) -> Unit,
     onToggleBlockDriver: (DriverEntity) -> Unit,
     onToggleBlockUser: (UserProfileDoc) -> Unit = {},
+    onSetUserRole: (UserProfileDoc, String) -> Unit = { _, _ -> },
     onReviewTopUp: (WalletTopUpRequest, Boolean) -> Unit,
     onLoadDriverPrivateInfo: suspend (Long) -> DriverPrivateInfo?,
     onAddDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String, documents: DriverVerificationDocuments) -> Unit,
@@ -126,6 +130,9 @@ fun AdminScreen(
     var searchQuery by remember { mutableStateOf("") }
     var driverFilter by remember { mutableStateOf("ALL") }
     var driverSearchQuery by remember { mutableStateOf("") }
+    var fareInputs by remember(baseFaresPkr) {
+        mutableStateOf(baseFaresPkr.mapValues { it.value.toString() })
+    }
     var showAddDriverSheet by remember { mutableStateOf(false) }
     var previewProofRequest by remember { mutableStateOf<WalletTopUpRequest?>(null) }
     var reportCopied by remember { mutableStateOf(false) }
@@ -214,7 +221,7 @@ fun AdminScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    OutlinedButton(
+                    if (isSuperAdmin) OutlinedButton(
                         onClick = {
                             val approvedCount = drivers.count { it.isApproved && !it.isBlocked }
                             val report = buildString {
@@ -248,6 +255,7 @@ fun AdminScreen(
 
         // KPI Executive Grid
         item {
+            if (!isSuperAdmin) return@item
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AdminKpiCard(
@@ -286,6 +294,7 @@ fun AdminScreen(
 
         // All-Pakistan City-Wise Filter Bar (applies to Rides, Pending Top-Ups & Drivers)
         item {
+            if (!isSuperAdmin) return@item
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -351,6 +360,7 @@ fun AdminScreen(
 
         // Fleet Breakdown Card (real photo + driver count per category)
         item {
+            if (!isSuperAdmin) return@item
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -418,6 +428,7 @@ fun AdminScreen(
 
         // Live Commission % Adjuster
         item {
+            if (!isSuperAdmin) return@item
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -499,6 +510,59 @@ fun AdminScreen(
 
         // Live Rides Monitor
         item {
+            if (!isSuperAdmin) return@item
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (strings.isUrdu) "بنیادی کرایوں کا کنٹرول" else "Base Fare Controls",
+                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    listOf(
+                        "ECONOMY" to "Economy",
+                        "AC_RIDE" to "AC Ride",
+                        "CITY_TO_CITY" to "City to City",
+                        "RICKSHAW" to "Rickshaw",
+                        "MOTO" to "Moto"
+                    ).forEach { (category, label) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = fareInputs[category].orEmpty(),
+                                onValueChange = { value ->
+                                    if (value.length <= 6 && value.all(Char::isDigit)) {
+                                        fareInputs = fareInputs + (category to value)
+                                    }
+                                },
+                                label = { Text("PKR") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("admin_base_fare_$category")
+                            )
+                            Button(
+                                onClick = {
+                                    fareInputs[category]?.toIntOrNull()?.let { onUpdateBaseFare(category, it) }
+                                },
+                                enabled = !fareInputs[category].isNullOrBlank(),
+                                modifier = Modifier.testTag("save_base_fare_$category")
+                            ) { Text(if (strings.isUrdu) "محفوظ" else "Save") }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Rides Monitor
+        item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(strings.activeRidesMonitor, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 OutlinedTextField(
@@ -571,13 +635,15 @@ fun AdminScreen(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("${strings.pkrPrefix} $fare", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                        Text("${strings.commissionWord}: $estComm", fontSize = 10.sp, color = SafarAmber, fontWeight = FontWeight.Bold)
+                        if (isSuperAdmin) {
+                            Text("${strings.commissionWord}: $estComm", fontSize = 10.sp, color = SafarAmber, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
 
-        if (pendingTopUps.isNotEmpty()) {
+        if (isSuperAdmin && pendingTopUps.isNotEmpty()) {
             item {
                 Text(
                     text = if (strings.isUrdu) "زیر التواء والیٹ ٹاپ اپ (${pendingTopUps.size})" else "Pending Wallet Top-Ups (${pendingTopUps.size})",
@@ -665,7 +731,7 @@ fun AdminScreen(
                             ) {
                                 Text(if (strings.isUrdu) "مسترد" else "Reject", fontWeight = FontWeight.Bold)
                             }
-                            Button(
+                            if (isSuperAdmin) Button(
                                 onClick = { onReviewTopUp(req, true) },
                                 modifier = Modifier.weight(1.2f).height(48.dp).testTag("approve_topup_${req.docId}"),
                                 shape = RoundedCornerShape(10.dp),
@@ -693,7 +759,7 @@ fun AdminScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Button(
+                    if (isSuperAdmin) Button(
                         onClick = { showAddDriverSheet = true },
                         modifier = Modifier.testTag("admin_add_driver_button"),
                         shape = RoundedCornerShape(12.dp),
@@ -759,6 +825,7 @@ fun AdminScreen(
                 DriverAdminCard(
                     driver = driver,
                     strings = strings,
+                    isSuperAdmin = isSuperAdmin,
                     onApprove = { onApproveDriver(driver.id) },
                     onToggleBlock = { onToggleBlockDriver(driver) },
                     onLoadPrivateInfo = { onLoadDriverPrivateInfo(driver.id) }
@@ -768,6 +835,7 @@ fun AdminScreen(
 
         // Driver Daily Earnings & Commission Summary
         item {
+            if (!isSuperAdmin) return@item
             val todayStartMillis = remember {
                 Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, 0)
@@ -927,6 +995,7 @@ fun AdminScreen(
 
         // Users / Passengers Management (Suspend / Restore for fake booking protection)
         item {
+            if (!isSuperAdmin) return@item
             Spacer(Modifier.height(6.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -940,7 +1009,7 @@ fun AdminScreen(
                 )
             }
         }
-        if (users.isEmpty()) {
+        if (isSuperAdmin && users.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -956,7 +1025,7 @@ fun AdminScreen(
                     }
                 }
             }
-        } else {
+        } else if (isSuperAdmin) {
             items(users, key = { "user_${it.userId}" }) { user ->
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -997,13 +1066,26 @@ fun AdminScreen(
                                 }
                             }
                             Text(
-                                text = listOf(user.activeRole, user.phone, user.email)
+                                text = listOf(user.role, user.activeRole, user.phone, user.email)
                                     .filter { it.isNotBlank() }
                                     .joinToString(" • "),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val nextRole = when (user.role) {
+                                    "customer", "driver" -> "office_staff"
+                                    "office_staff" -> "super_admin"
+                                    else -> "customer"
+                                }
+                                onSetUserRole(user, nextRole)
+                            },
+                            modifier = Modifier.height(48.dp).testTag("admin_set_user_role_${user.userId}")
+                        ) {
+                            Text(if (strings.isUrdu) "کردار بدلیں" else "Change role", fontSize = 11.sp)
                         }
                         OutlinedButton(
                             onClick = { onToggleBlockUser(user) },
@@ -1309,6 +1391,7 @@ private fun AdminKpiCard(
 private fun DriverAdminCard(
     driver: DriverEntity,
     strings: AppStrings,
+    isSuperAdmin: Boolean,
     onApprove: () -> Unit,
     onToggleBlock: () -> Unit,
     onLoadPrivateInfo: suspend () -> DriverPrivateInfo?
@@ -1344,13 +1427,13 @@ private fun DriverAdminCard(
                     }
                     val needsTopUp = driver.walletBalancePkr < PeshawarData.MIN_DRIVER_WALLET_PKR &&
                         !com.example.model.DriverCommissionRules.hasAnyFreeTrial(driver.freeIntracityLeft, driver.freeCityToCityLeft)
-                    Text(
+                    if (isSuperAdmin) Text(
                         text = "${strings.walletBalance}: ${strings.pkrPrefix} ${driver.walletBalancePkr}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (needsTopUp) SafarRed else MaterialTheme.colorScheme.primary
                     )
-                    Text(
+                    if (isSuperAdmin) Text(
                         text = if (strings.isUrdu) {
                             "ٹرائل باقی: ${driver.freeIntracityLeft} شہر | ${driver.freeCityToCityLeft} انٹرسٹی"
                         } else {
@@ -1413,7 +1496,7 @@ private fun DriverAdminCard(
 
             if (checkedPrivate && privateInfo != null) {
                 val info = privateInfo!!
-                Text(
+                if (isSuperAdmin) Text(
                     text = "Phone: ${info.phone.ifBlank { "—" }} • CNIC: ${info.cnicNumber.ifBlank { "—" }} • License: ${info.licenseNumber.ifBlank { "—" }}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1474,7 +1557,7 @@ private fun DriverAdminCard(
                         }
                     }
                 }
-            } else {
+            } else if (isSuperAdmin || !driver.isApproved) {
                 OutlinedButton(
                     onClick = {
                         scope.launch {
@@ -1486,7 +1569,7 @@ private fun DriverAdminCard(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = if (strings.isUrdu) "فون / CNIC / لائسنس دیکھیں" else "View Phone / CNIC / License",
+                        text = if (strings.isUrdu) "دستاویزات دیکھیں" else "View KYC Documents",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1506,24 +1589,26 @@ private fun DriverAdminCard(
                         Text(strings.approveBtn, fontWeight = FontWeight.ExtraBold)
                     }
                 }
-                OutlinedButton(
-                    onClick = onToggleBlock,
-                    modifier = Modifier.weight(1f).testTag("block_driver_${driver.id}"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (driver.isBlocked) SafarEmeraldVibrant else SafarRed
-                    )
-                ) {
-                    Icon(
-                        imageVector = if (driver.isBlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (driver.isBlocked) strings.unblockBtn else strings.blockBtn,
-                        fontWeight = FontWeight.Bold
-                    )
+                if (isSuperAdmin) {
+                    OutlinedButton(
+                        onClick = onToggleBlock,
+                        modifier = Modifier.weight(1f).testTag("block_driver_${driver.id}"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (driver.isBlocked) SafarEmeraldVibrant else SafarRed
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (driver.isBlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (driver.isBlocked) strings.unblockBtn else strings.blockBtn,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

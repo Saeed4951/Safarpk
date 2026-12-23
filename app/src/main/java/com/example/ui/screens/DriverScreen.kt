@@ -150,7 +150,6 @@ fun DriverScreen(
     onToggleBgMode: (Boolean) -> Unit = {},
     onToggleFloatingBubble: (Boolean) -> Unit = {},
     onRetryNetwork: () -> Unit = {},
-    onSelectDriver: (Long) -> Unit,
     onToggleOnline: (DriverEntity, Boolean) -> Unit,
     onAcceptOfferedFare: (RideRequestEntity, DriverEntity) -> Unit,
     onSendCounterOffer: (RideRequestEntity, DriverEntity, Int) -> Unit,
@@ -165,7 +164,6 @@ fun DriverScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var showRegisterSheet by remember { mutableStateOf(false) }
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
     if (activeDriver == null) {
@@ -310,6 +308,31 @@ fun DriverScreen(
     val myTopUps = remember(topUpRequests, activeDriver.id) {
         topUpRequests.filter { it.driverNumericId == activeDriver.id }
     }
+    val completedDriverRides = remember(allRides, activeDriver.id) {
+        allRides.filter {
+            it.acceptedDriverId == activeDriver.id && it.status == RideStatus.COMPLETED.name
+        }
+    }
+    val todayStart = remember {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val monthStart = remember {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    fun netIncome(rides: List<RideRequestEntity>) = rides.sumOf {
+        ((it.acceptedFarePkr ?: it.offeredFarePkr) - it.commissionPkr).coerceAtLeast(0)
+    }
 
     if (activeTab == 1) {
         DriverWalletTab(
@@ -415,79 +438,37 @@ fun DriverScreen(
                 }
             }
 
-            // Switch active driver profile (easy demo testing for approved/pending/blocked)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = strings.activeDriverAccount,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        drivers.forEach { d ->
-                            val selected = d.id == activeDriver.id
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .border(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) SafarEmeraldVibrant else MaterialTheme.colorScheme.outline,
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clickable { onSelectDriver(d.id) },
-                                color = if (selected) SafarEmerald else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when {
-                                                    d.isBlocked -> SafarRed
-                                                    !d.isApproved -> SafarAmber
-                                                    d.isOnline -> SafarLime
-                                                    else -> Color.Gray
-                                                }
-                                            )
-                                    )
-                                    Text(
-                                        text = d.name.substringBefore(" "),
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        (if (strings.isUrdu) "آج کی آمدنی" else "Today's Income") to netIncome(
+                            completedDriverRides.filter { it.createdAt >= todayStart }
+                        ),
+                        (if (strings.isUrdu) "ماہانہ آمدنی" else "Monthly Income") to netIncome(
+                            completedDriverRides.filter { it.createdAt >= monthStart }
+                        ),
+                        (if (strings.isUrdu) "کل آمدنی" else "Total Income") to netIncome(completedDriverRides)
+                    ).forEach { (label, amount) ->
                         Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
-                                .clickable { showRegisterSheet = true }
-                                .testTag("driver_register_another_button"),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(50)
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 1.dp,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    text = if (strings.isUrdu) "نئی گاڑی" else "Register",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
+                                    "${strings.pkrPrefix} $amount",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp,
+                                    color = SafarEmeraldVibrant
+                                )
+                                Text(
+                                    label,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -526,6 +507,13 @@ fun DriverScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                                if (defaultUserPhone.isNotBlank()) {
+                                    Text(
+                                        text = defaultUserPhone,
+                                        color = if (activeDriver.isOnline && !activeDriver.isBlocked) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 11.sp
+                                    )
+                                }
                                 Spacer(Modifier.height(4.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     RatingChip(rating = activeDriver.rating)
@@ -954,22 +942,6 @@ fun DriverScreen(
             },
             onDismiss = { showTopUpSheet = false }
         )
-    }
-
-    // Additional Driver Registration Sheet
-    if (showRegisterSheet) {
-        ModalBottomSheet(onDismissRequest = { showRegisterSheet = false }) {
-            DriverOnboardingCard(
-                strings = strings,
-                defaultName = defaultUserName,
-                defaultPhone = defaultUserPhone,
-                onSubmit = { name, phone, cat, model, year, plate, cnic, license, city, documents ->
-                    onRegisterDriver(name, phone, cat, model, year, plate, cnic, license, city, documents)
-                    showRegisterSheet = false
-                },
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-            )
-        }
     }
 
     // Live Driver <-> Passenger Chat Bottom Sheet

@@ -138,6 +138,7 @@ fun SafarTopHeader(
     strings: AppStrings,
     currentRole: AppRole,
     onRoleSelected: (AppRole) -> Unit,
+    canAccessAdmin: Boolean = false,
     onToggleLanguage: () -> Unit,
     darkTheme: Boolean = false,
     onToggleDarkTheme: () -> Unit = {},
@@ -276,11 +277,19 @@ fun SafarTopHeader(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val roles = listOf(
-                Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person),
-                Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar),
-                Triple(AppRole.ADMIN, strings.roleAdmin, Icons.Rounded.AdminPanelSettings)
-            )
+            val roles = buildList {
+                add(
+                    Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person)
+                )
+                add(
+                    Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar)
+                )
+                if (canAccessAdmin) {
+                    add(
+                        Triple(AppRole.ADMIN, strings.roleAdmin, Icons.Rounded.AdminPanelSettings)
+                    )
+                }
+            }
             roles.forEach { (role, label, icon) ->
                 val selected = role == currentRole
                 val bgColor by animateColorAsState(

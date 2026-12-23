@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -38,17 +39,20 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
@@ -67,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -106,8 +111,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
-
-private const val ADMIN_EMAIL = "saeedlkurram@gmail.com"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -194,13 +197,12 @@ fun SafarPKRoot() {
         }
     } else {
         val uid = user.uid
-        val isAdminUser = user.email.equals(ADMIN_EMAIL, ignoreCase = true) && user.isEmailVerified
         key(uid) {
             AuthenticatedSafarApp(
                 currentUserId = uid,
                 displayName = user.displayName ?: user.email?.substringBefore("@") ?: "SafarPK User",
                 email = user.email.orEmpty(),
-                isAdmin = isAdminUser,
+                photoUrl = user.photoUrl?.toString().orEmpty(),
                 initialRole = selectedRoleAfterAuth,
                 initialPhone = phoneAfterAuth,
                 onSignOut = {
@@ -222,11 +224,13 @@ private fun AuthenticatedSafarApp(
     currentUserId: String,
     displayName: String,
     email: String,
-    isAdmin: Boolean,
+    photoUrl: String,
     initialRole: AppRole,
     initialPhone: String,
     onSignOut: () -> Unit
 ) {
+    var showAdminPinDialog by rememberSaveable { mutableStateOf(false) }
+    var officePin by rememberSaveable { mutableStateOf("") }
     val viewModel: SafarViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -241,7 +245,7 @@ private fun AuthenticatedSafarApp(
                     currentUserId = currentUserId,
                     displayName = displayName,
                     email = email,
-                    isAdmin = isAdmin,
+                    photoUrl = photoUrl,
                     initialRole = initialRole,
                     initialPhone = initialPhone
                 )
@@ -253,7 +257,9 @@ private fun AuthenticatedSafarApp(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val drivers by viewModel.drivers.collectAsStateWithLifecycle()
+    val ownedDrivers by viewModel.ownedDrivers.collectAsStateWithLifecycle()
     val allRides by viewModel.allRides.collectAsStateWithLifecycle()
+    val passengerRideCount by viewModel.passengerRideCount.collectAsStateWithLifecycle()
     val sessionRideId by viewModel.sessionRideId.collectAsStateWithLifecycle()
     val cancelledRideIds by viewModel.cancelledRideIds.collectAsStateWithLifecycle()
     val openRides by viewModel.openRides.collectAsStateWithLifecycle()
@@ -263,6 +269,10 @@ private fun AuthenticatedSafarApp(
     val topUpRequests by viewModel.topUpRequests.collectAsStateWithLifecycle()
     val isUserBlocked by viewModel.isCurrentUserBlocked.collectAsStateWithLifecycle()
     val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val profileReady by viewModel.profileReady.collectAsStateWithLifecycle()
+    val canAccessAdmin by viewModel.isPrivilegedAdmin.collectAsStateWithLifecycle()
+    val isSuperAdmin by viewModel.isSuperAdmin.collectAsStateWithLifecycle()
     val syncError by viewModel.syncError.collectAsStateWithLifecycle()
     val alertBanner by viewModel.alertBanner.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -291,8 +301,8 @@ private fun AuthenticatedSafarApp(
     }
     val openRideCount = openRides.size
 
-    val activeDriver = remember(drivers, session.activeDriverId) {
-        drivers.firstOrNull { it.id == session.activeDriverId }
+    val activeDriver = remember(ownedDrivers, session.activeDriverId) {
+        ownedDrivers.firstOrNull { it.id == session.activeDriverId }
     }
     val isDriverCurrentlyOnline = activeDriver != null && activeDriver.isOnline && activeDriver.isApproved && !activeDriver.isBlocked
     val hasActiveTrip = remember(allRides) {
@@ -376,8 +386,45 @@ private fun AuthenticatedSafarApp(
             viewModel.clearSyncError()
         }
     }
+    LaunchedEffect(canAccessAdmin, session.currentRole) {
+        if (session.currentRole == AppRole.ADMIN && !canAccessAdmin) {
+            viewModel.switchRole(AppRole.PASSENGER)
+        }
+    }
 
     SafarPKTheme(isUrdu = isUrdu, darkTheme = darkTheme) {
+        if (showAdminPinDialog) {
+            AlertDialog(
+                onDismissRequest = { showAdminPinDialog = false },
+                title = { Text(if (isUrdu) "آفس پن کی تصدیق" else "Verify Office PIN") },
+                text = {
+                    OutlinedTextField(
+                        value = officePin,
+                        onValueChange = { value ->
+                            if (value.length <= 6 && value.all(Char::isDigit)) officePin = value
+                        },
+                        label = { Text(if (isUrdu) "6 ہندسوں کا پن" else "6-digit Office PIN") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = officePin.length == 6,
+                        onClick = {
+                            viewModel.requestAdminAccess(officePin)
+                            showAdminPinDialog = false
+                            officePin = ""
+                        }
+                    ) { Text(if (isUrdu) "تصدیق" else "Verify") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAdminPinDialog = false }) {
+                        Text(if (isUrdu) "منسوخ" else "Cancel")
+                    }
+                }
+            )
+        }
         BackHandler(enabled = passengerTab != 0 || driverTab != 0 || session.currentRole != AppRole.PASSENGER) {
             when {
                 session.currentRole == AppRole.PASSENGER && passengerTab != 0 -> passengerTab = 0
@@ -395,6 +442,16 @@ private fun AuthenticatedSafarApp(
         )
 
         val useFullBleedPassengerHome = session.currentRole == AppRole.PASSENGER && passengerTab == 0
+        val selectRole: (AppRole) -> Unit = { role ->
+            if (role == AppRole.ADMIN) {
+                if (canAccessAdmin) {
+                    officePin = ""
+                    showAdminPinDialog = true
+                }
+            } else {
+                viewModel.switchRole(role)
+            }
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
@@ -407,7 +464,8 @@ private fun AuthenticatedSafarApp(
                         SafarTopHeader(
                             strings = strings,
                             currentRole = session.currentRole,
-                            onRoleSelected = viewModel::switchRole,
+                            onRoleSelected = selectRole,
+                            canAccessAdmin = canAccessAdmin,
                             onToggleLanguage = viewModel::toggleLanguage,
                             darkTheme = darkTheme,
                             onToggleDarkTheme = viewModel::toggleDarkMode,
@@ -582,7 +640,12 @@ private fun AuthenticatedSafarApp(
                         isNetworkConnected = isNetworkConnected,
                         connectionState = connectionState,
                         onRetryNetwork = { viewModel.onNetworkReconnected(showFeedbackToast = true) },
-                        onRoleSelected = viewModel::switchRole,
+                        onRoleSelected = selectRole,
+                        canAccessAdmin = canAccessAdmin,
+                        userProfile = userProfile,
+                        profileReady = profileReady,
+                        totalPassengerRides = passengerRideCount,
+                        onUpdateProfile = viewModel::updateProfile,
                         onToggleLanguage = viewModel::toggleLanguage,
                         onToggleDarkTheme = viewModel::toggleDarkMode,
                         onLogout = onSignOut,
@@ -593,7 +656,7 @@ private fun AuthenticatedSafarApp(
 
                     AppRole.DRIVER -> DriverScreen(
                         strings = strings,
-                        drivers = drivers,
+                        drivers = ownedDrivers,
                         activeDriverId = session.activeDriverId,
                         openRides = openRides,
                         allRides = allRides,
@@ -619,7 +682,6 @@ private fun AuthenticatedSafarApp(
                             if (!enabled) SafarBackgroundService.hideBubble(context)
                         },
                         onRetryNetwork = { viewModel.onNetworkReconnected(showFeedbackToast = true) },
-                        onSelectDriver = viewModel::selectActiveDriver,
                         onToggleOnline = viewModel::toggleDriverOnline,
                         onAcceptOfferedFare = viewModel::driverAcceptOfferedFare,
                         onSendCounterOffer = viewModel::driverSendCounterOffer,
@@ -655,12 +717,22 @@ private fun AuthenticatedSafarApp(
                         rides = allRides,
                         drivers = drivers,
                         users = allUsers,
+                        isSuperAdmin = isSuperAdmin,
                         topUpRequests = topUpRequests,
                         commissionPercent = config.commissionPercent,
+                        baseFaresPkr = mapOf(
+                            "ECONOMY" to config.economyBaseFarePkr,
+                            "AC_RIDE" to config.acRideBaseFarePkr,
+                            "CITY_TO_CITY" to config.cityToCityBaseFarePkr,
+                            "RICKSHAW" to config.rickshawBaseFarePkr,
+                            "MOTO" to config.motoBaseFarePkr
+                        ),
                         onUpdateCommission = viewModel::updateCommissionRate,
+                        onUpdateBaseFare = viewModel::updateBaseFare,
                         onApproveDriver = viewModel::approveDriver,
                         onToggleBlockDriver = viewModel::toggleBlockDriver,
                         onToggleBlockUser = viewModel::toggleBlockUser,
+                        onSetUserRole = viewModel::updateUserRole,
                         onReviewTopUp = viewModel::reviewTopUpRequest,
                         onLoadDriverPrivateInfo = viewModel::loadDriverPrivateInfo,
                         onAddDriver = { name, phone, cat, model, year, plate, cnic, license, city, documents ->

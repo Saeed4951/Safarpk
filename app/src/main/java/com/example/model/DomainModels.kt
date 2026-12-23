@@ -6,6 +6,18 @@ enum class AppRole {
     ADMIN
 }
 
+enum class UserRole(val value: String) {
+    CUSTOMER("customer"),
+    DRIVER("driver"),
+    OFFICE_STAFF("office_staff"),
+    SUPER_ADMIN("super_admin");
+
+    companion object {
+        fun fromValue(value: String): UserRole =
+            entries.firstOrNull { it.value == value } ?: CUSTOMER
+    }
+}
+
 enum class PaymentMethod(val labelEn: String, val labelUr: String) {
     CASH("Cash", "نقد"),
     EASYPAISA("Easypaisa", "ایزی پیسہ"),

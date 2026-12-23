@@ -27,13 +27,16 @@ import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.RideStatus
 import com.example.model.VehicleCategory
+import com.example.model.UserRole
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -104,7 +107,7 @@ class SafarViewModel(
     private val currentUserId: String,
     private val displayName: String,
     private val email: String,
-    private val isAdmin: Boolean,
+    private val photoUrl: String = "",
     initialRole: AppRole = AppRole.PASSENGER,
     initialPhone: String = ""
 ) : ViewModel() {
@@ -114,8 +117,7 @@ class SafarViewModel(
             isLoggedIn = true,
             phoneNumber = initialPhone,
             userName = displayName.ifBlank { "SafarPK User" },
-            currentRole = initialRole,
-            isAdmin = isAdmin
+            currentRole = initialRole.takeUnless { it == AppRole.ADMIN } ?: AppRole.PASSENGER
         )
     )
     val session: StateFlow<SessionState> = _session.asStateFlow()
@@ -170,7 +172,36 @@ class SafarViewModel(
             initialValue = AppConfigEntity()
         )
 
-    val drivers: StateFlow<List<DriverEntity>> = repository.observeDrivers(currentUserId, isAdmin)
+    val userProfile: StateFlow<UserProfileDoc?> = repository.observeUserProfile(currentUserId)
+        .catch { error ->
+            val root = extractRootFirestoreError(error)
+            _syncError.value = root.localizedMessage
+            emit(null)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = null
+        )
+
+    private val _profileReady = MutableStateFlow(false)
+    val profileReady: StateFlow<Boolean> = _profileReady.asStateFlow()
+
+    val isPrivilegedAdmin: StateFlow<Boolean> = userProfile
+        .map { profile ->
+            UserRole.fromValue(profile?.role.orEmpty()) in
+                setOf(UserRole.SUPER_ADMIN, UserRole.OFFICE_STAFF)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+
+    val isSuperAdmin: StateFlow<Boolean> = userProfile
+        .map { UserRole.fromValue(it?.role.orEmpty()) == UserRole.SUPER_ADMIN }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+
+    private val _adminPinVerified = MutableStateFlow(false)
+
+    val drivers: StateFlow<List<DriverEntity>> = isPrivilegedAdmin
+        .flatMapLatest { repository.observeDrivers(currentUserId, it) }
         .catch { error ->
             val root = extractRootFirestoreError(error)
             _syncError.value = root.localizedMessage
@@ -182,7 +213,7 @@ class SafarViewModel(
             initialValue = emptyList()
         )
 
-    val allRides: StateFlow<List<RideRequestEntity>> = repository.observeRides(currentUserId, isAdmin)
+    val ownedDrivers: StateFlow<List<DriverEntity>> = repository.observeOwnedDrivers(currentUserId)
         .catch { error ->
             val root = extractRootFirestoreError(error)
             _syncError.value = root.localizedMessage
@@ -192,6 +223,31 @@ class SafarViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = emptyList()
+        )
+
+    val allRides: StateFlow<List<RideRequestEntity>> = isPrivilegedAdmin
+        .flatMapLatest { repository.observeRides(currentUserId, it) }
+        .catch { error ->
+            val root = extractRootFirestoreError(error)
+            _syncError.value = root.localizedMessage
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
+
+    val passengerRideCount: StateFlow<Int> = repository.observePassengerRideCount(currentUserId)
+        .catch { error ->
+            val root = extractRootFirestoreError(error)
+            _syncError.value = root.localizedMessage
+            emit(0)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = 0
         )
 
     val openRides: StateFlow<List<RideRequestEntity>> = allRides
@@ -202,7 +258,8 @@ class SafarViewModel(
             initialValue = emptyList()
         )
 
-    val allBids: StateFlow<List<BidEntity>> = repository.observeBids(currentUserId, isAdmin)
+    val allBids: StateFlow<List<BidEntity>> = isSuperAdmin
+        .flatMapLatest { repository.observeBids(currentUserId, it) }
         .catch { error ->
             val root = extractRootFirestoreError(error)
             _syncError.value = root.localizedMessage
@@ -226,7 +283,8 @@ class SafarViewModel(
             initialValue = emptyList()
         )
 
-    val allMessages: StateFlow<List<RideMessageEntity>> = repository.observeMessages(currentUserId, isAdmin)
+    val allMessages: StateFlow<List<RideMessageEntity>> = isSuperAdmin
+        .flatMapLatest { repository.observeMessages(currentUserId, it) }
         .catch { error ->
             val root = extractRootFirestoreError(error)
             _syncError.value = root.localizedMessage
@@ -238,7 +296,8 @@ class SafarViewModel(
             initialValue = emptyList()
         )
 
-    val topUpRequests: StateFlow<List<WalletTopUpRequest>> = repository.observeTopUpRequests(currentUserId, isAdmin)
+    val topUpRequests: StateFlow<List<WalletTopUpRequest>> = isSuperAdmin
+        .flatMapLatest { repository.observeTopUpRequests(currentUserId, it) }
         .catch { error ->
             val root = extractRootFirestoreError(error)
             _syncError.value = root.localizedMessage
@@ -259,7 +318,8 @@ class SafarViewModel(
             initialValue = false
         )
 
-    val allUsers: StateFlow<List<UserProfileDoc>> = repository.observeAllUsers(currentUserId, isAdmin)
+    val allUsers: StateFlow<List<UserProfileDoc>> = isSuperAdmin
+        .flatMapLatest { repository.observeAllUsers(currentUserId, it) }
         .catch { error ->
             val root = extractRootFirestoreError(error)
             _syncError.value = root.localizedMessage
@@ -303,8 +363,9 @@ class SafarViewModel(
                 uid = currentUserId,
                 displayName = displayName,
                 email = email,
-                isAdmin = isAdmin
+                photoUrl = photoUrl,
             ).onSuccess {
+                _profileReady.value = true
                 if (initialPhone.isNotBlank() || initialRole != AppRole.PASSENGER) {
                     repository.updateUserPreference(
                         activeRole = initialRole.name,
@@ -319,7 +380,7 @@ class SafarViewModel(
         }
         // Keep activeDriverId pointing at an existing driver once snapshots load
         viewModelScope.launch {
-            drivers.collect { list ->
+            ownedDrivers.collect { list ->
                 if (list.isNotEmpty() && list.none { it.id == _session.value.activeDriverId }) {
                     _session.update { it.copy(activeDriverId = list.first().id) }
                 }
@@ -377,9 +438,46 @@ class SafarViewModel(
     }
 
     fun switchRole(role: AppRole) {
+        if (role == AppRole.ADMIN && (!_adminPinVerified.value || !isPrivilegedAdmin.value)) return
         _session.update { it.copy(currentRole = role) }
+        if (role != AppRole.ADMIN) _adminPinVerified.value = false
         viewModelScope.launch {
             repository.updateUserPreference(activeRole = role.name)
+        }
+    }
+
+    fun requestAdminAccess(pin: String) {
+        viewModelScope.launch {
+            val profileRole = UserRole.fromValue(userProfile.value?.role.orEmpty())
+            if (profileRole !in setOf(UserRole.SUPER_ADMIN, UserRole.OFFICE_STAFF)) {
+                showToast("Admin access is not available for this account")
+                return@launch
+            }
+            try {
+                if (repository.verifyOfficePin(pin)) {
+                    _adminPinVerified.value = true
+                    switchRole(AppRole.ADMIN)
+                } else {
+                    showToast("Incorrect Office PIN")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                showToast(error.localizedMessage ?: "Could not verify Office PIN")
+            }
+        }
+    }
+
+    fun updateProfile(name: String, phone: String) {
+        viewModelScope.launch {
+            repository.updateUserProfile(name, phone)
+                .onSuccess {
+                    _session.update { it.copy(userName = name.trim(), phoneNumber = phone.trim()) }
+                    showToast("Profile saved")
+                }
+                .onFailure { error ->
+                    showToast(error.localizedMessage ?: "Could not save profile")
+                }
         }
     }
 
@@ -1028,6 +1126,10 @@ class SafarViewModel(
     }
 
     fun reviewTopUpRequest(request: WalletTopUpRequest, approve: Boolean) {
+        if (!isSuperAdmin.value) {
+            showToast("Only super admins can review wallet top-ups")
+            return
+        }
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
             repository.reviewTopUpRequest(request, approve)
@@ -1050,6 +1152,10 @@ class SafarViewModel(
 
     // Admin Actions
     fun updateCommissionRate(percent: Int) {
+        if (!isSuperAdmin.value) {
+            showToast("Only super admins can update commission")
+            return
+        }
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
             repository.setCommissionPercent(percent)
@@ -1065,7 +1171,25 @@ class SafarViewModel(
         }
     }
 
+    fun updateBaseFare(category: String, amountPkr: Int) {
+        if (!isSuperAdmin.value) {
+            showToast("Only super admins can update fares")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateBaseFare(category, amountPkr)
+                .onSuccess { showToast("$category base fare updated") }
+                .onFailure { error ->
+                    showToast(error.localizedMessage ?: "Could not update base fare")
+                }
+        }
+    }
+
     fun approveDriver(driverId: Long) {
+        if (!isPrivilegedAdmin.value) {
+            showToast("Admin access is required to approve driver KYC")
+            return
+        }
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
             repository.setDriverApproval(driverId, approved = true, blocked = false)
@@ -1079,6 +1203,10 @@ class SafarViewModel(
     }
 
     fun toggleBlockDriver(driver: DriverEntity) {
+        if (!isSuperAdmin.value) {
+            showToast("Only super admins can block drivers")
+            return
+        }
         val isUr = config.value.activeLanguage == "ur"
         viewModelScope.launch {
             val nextBlocked = !driver.isBlocked
@@ -1099,6 +1227,10 @@ class SafarViewModel(
     }
 
     fun toggleBlockUser(user: UserProfileDoc) {
+        if (!isSuperAdmin.value) {
+            showToast("Only super admins can manage users")
+            return
+        }
         val isUr = config.value.activeLanguage == "ur"
         val targetUid = user.id.ifBlank { user.userId }
         if (targetUid == currentUserId) {
@@ -1119,6 +1251,24 @@ class SafarViewModel(
                 }
                 .onFailure {
                     showToast(if (isUr) "صارف کا اسٹیٹس تبدیل نہیں ہو سکا" else "Could not update user status.")
+                }
+        }
+    }
+
+    fun updateUserRole(user: UserProfileDoc, role: String) {
+        if (!isSuperAdmin.value) {
+            showToast("Only super admins can manage staff roles")
+            return
+        }
+        val targetUid = user.id.ifBlank { user.userId }
+        if (targetUid == currentUserId) {
+            showToast("You cannot change your own role")
+            return
+        }
+        viewModelScope.launch {
+            repository.setUserRole(targetUid, role)
+                .onFailure { error ->
+                    showToast(error.localizedMessage ?: "Could not update user role")
                 }
         }
     }
@@ -1152,7 +1302,11 @@ class SafarViewModel(
         city: String = "Peshawar"
     ) {
         val isUr = config.value.activeLanguage == "ur"
-        val approveNow = isAdmin && autoApproveIfAdmin
+        val approveNow = isSuperAdmin.value && autoApproveIfAdmin
+        if (autoApproveIfAdmin && !approveNow) {
+            showToast("Only super admins can add approved drivers")
+            return
+        }
         viewModelScope.launch {
             repository.registerNewDriver(
                 name = name,

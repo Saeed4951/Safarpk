@@ -20,6 +20,8 @@ data class UserProfileDoc(
     val displayName: String = "",
     val email: String = "",
     val phone: String = "",
+    val photoUrl: String = "",
+    val role: String = "customer",
     val activeRole: String = "PASSENGER",
     val activeLanguage: String = "en",
     val darkMode: Boolean = false,

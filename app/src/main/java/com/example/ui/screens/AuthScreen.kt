@@ -201,8 +201,7 @@ fun AuthScreen(
                 ) {
                     val roleItems = listOf(
                         Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person),
-                        Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar),
-                        Triple(AppRole.ADMIN, strings.roleAdmin, Icons.Rounded.AdminPanelSettings)
+                        Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar)
                     )
                     roleItems.forEach { (role, label, icon) ->
                         val active = role == selectedRole

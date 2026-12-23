@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +77,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,12 +98,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.maps.DeviceLocationHelper
+import com.example.data.firebase.UserProfileDoc
 import com.example.localization.AppStrings
 import com.example.model.AppRole
 import com.example.model.CityRoute
@@ -115,6 +121,7 @@ import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import com.example.ui.theme.SafarSky
+import com.example.ui.components.SAFARPK_SUPPORT_EMAIL
 
 private val INDRIVE_CARD_ORDER = VehicleCategory.primaryCategories
 
@@ -183,6 +190,11 @@ fun InDrivePassengerBookingHome(
     connectionState: com.example.ui.util.NetworkConnectionState = if (isNetworkConnected) com.example.ui.util.NetworkConnectionState.ONLINE else com.example.ui.util.NetworkConnectionState.OFFLINE,
     onRetryNetwork: () -> Unit = {},
     currentRole: AppRole,
+    canAccessAdmin: Boolean = false,
+    userProfile: UserProfileDoc? = null,
+    profileReady: Boolean = false,
+    totalPassengerRides: Int = 0,
+    onUpdateProfile: (String, String) -> Unit = { _, _ -> },
     darkTheme: Boolean,
     onRoleSelected: (AppRole) -> Unit,
     onToggleLanguage: () -> Unit,
@@ -224,9 +236,31 @@ fun InDrivePassengerBookingHome(
     val haptics = LocalHapticFeedback.current
     var showModeMenu by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var profileName by remember { mutableStateOf("") }
+    var profilePhone by remember { mutableStateOf("") }
+    var profileSaveRequested by remember { mutableStateOf(false) }
     var showDistrictPicker by remember { mutableStateOf(false) }
     var recenterSignal by remember { mutableIntStateOf(0) }
     var isPinLifted by remember { mutableStateOf(false) }
+    LaunchedEffect(profileReady, userProfile) {
+        if (profileReady) {
+            profileName = userProfile?.displayName.orEmpty()
+            profilePhone = userProfile?.phone.orEmpty()
+            if (profileName.isBlank() || profileName == "SafarPK User" || profilePhone.isBlank()) {
+                showProfileDialog = true
+            }
+        }
+    }
+    LaunchedEffect(profileSaveRequested, userProfile) {
+        if (profileSaveRequested &&
+            userProfile?.displayName == profileName.trim() &&
+            userProfile?.phone == profilePhone.trim()
+        ) {
+            profileSaveRequested = false
+            showProfileDialog = false
+        }
+    }
     var mapPickLat by remember(draft.pickup.lat, draft.dropoff.lat, mapPickMode) {
         mutableStateOf(if (mapPickMode == "TO") draft.dropoff.lat else draft.pickup.lat)
     }
@@ -1397,6 +1431,7 @@ fun InDrivePassengerBookingHome(
 
     // Top-Left Menu / Mode Switcher Modal Sheet (Passenger / Driver / Admin & اردو / English & Theme & Logout)
     if (showModeMenu) {
+        val menuContext = LocalContext.current
         ModalBottomSheet(onDismissRequest = { showModeMenu = false }) {
             Column(
                 modifier = Modifier
@@ -1442,6 +1477,101 @@ fun InDrivePassengerBookingHome(
                     }
                 }
 
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = SafarEmerald.copy(alpha = 0.12f),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.clip(CircleShape)) {
+                                    Icon(
+                                        Icons.Rounded.Person,
+                                        contentDescription = if (strings.isUrdu) "پروفائل تصویر" else "Profile photo",
+                                        tint = SafarEmerald,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    AsyncImage(
+                                        model = userProfile?.photoUrl?.takeIf { it.isNotBlank() },
+                                        contentDescription = if (strings.isUrdu) "پروفائل تصویر" else "Profile photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    userProfile?.displayName?.ifBlank { "SafarPK User" } ?: "SafarPK User",
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    listOf(userProfile?.phone, userProfile?.email).filterNotNull()
+                                        .filter { it.isNotBlank() }.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (strings.isUrdu) "کل سفر: $totalPassengerRides" else "Total Rides: $totalPassengerRides",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    profileName = userProfile?.displayName.orEmpty()
+                                    profilePhone = userProfile?.phone.orEmpty()
+                                    showProfileDialog = true
+                                }
+                            ) {
+                                Text(if (strings.isUrdu) "پروفائل" else "Profile")
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    showModeMenu = false
+                                    openWhatsAppSupport(menuContext, strings.isUrdu)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (strings.isUrdu) "واٹس ایپ رابطہ" else "Contact on WhatsApp")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    showModeMenu = false
+                                    val emailIntent = Intent(
+                                        Intent.ACTION_SENDTO,
+                                        Uri.parse("mailto:$SAFARPK_SUPPORT_EMAIL")
+                                    )
+                                    if (emailIntent.resolveActivity(menuContext.packageManager) != null) {
+                                        menuContext.startActivity(emailIntent)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            menuContext,
+                                            "No email app is available",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (strings.isUrdu) "ای میل رابطہ" else "Contact via Email")
+                            }
+                        }
+                    }
+                }
+
                 // Role Switcher
                 Text(
                     text = if (strings.isUrdu) "موڈ منتخب کریں" else "Switch Mode",
@@ -1457,11 +1587,13 @@ fun InDrivePassengerBookingHome(
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(
-                        Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person),
-                        Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar),
-                        Triple(AppRole.ADMIN, strings.roleAdmin, Icons.Rounded.AdminPanelSettings)
-                    ).forEach { (role, label, icon) ->
+                    buildList {
+                        add(Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person))
+                        add(Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar))
+                        if (canAccessAdmin) {
+                            add(Triple(AppRole.ADMIN, strings.roleAdmin, Icons.Rounded.AdminPanelSettings))
+                        }
+                    }.forEach { (role, label, icon) ->
                         val selected = role == currentRole
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -1540,7 +1672,6 @@ fun InDrivePassengerBookingHome(
                 }
 
                 // Support & Legal (WhatsApp Customer Support + Privacy Policy Modal)
-                val menuContext = LocalContext.current
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1615,6 +1746,46 @@ fun InDrivePassengerBookingHome(
                 Spacer(Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showProfileDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (profileReady && profileName.isNotBlank() && profilePhone.isNotBlank()) {
+                    showProfileDialog = false
+                }
+            },
+            title = {
+                Text(if (strings.isUrdu) "10 سیکنڈ میں پروفائل مکمل کریں" else "Set up your profile in 10 seconds")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = profileName,
+                        onValueChange = { profileName = it.take(80) },
+                        label = { Text(if (strings.isUrdu) "نام" else "Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("quick_profile_name")
+                    )
+                    OutlinedTextField(
+                        value = profilePhone,
+                        onValueChange = { profilePhone = it.take(24) },
+                        label = { Text(if (strings.isUrdu) "فون" else "Phone") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("quick_profile_phone")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = profileName.isNotBlank() && profilePhone.isNotBlank(),
+                    onClick = {
+                        profileSaveRequested = true
+                        onUpdateProfile(profileName, profilePhone)
+                    }
+                ) { Text(if (strings.isUrdu) "محفوظ کریں" else "Save") }
+            }
+        )
     }
 
     if (showPrivacyDialog) {

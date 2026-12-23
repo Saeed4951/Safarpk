@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,8 +85,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Clean real-driver registration form collecting Name, Phone (+92), Vehicle Category,
- * Model, Year, Plate Number, CNIC, and Driving License for Admin verification.
+ * Quick real-driver registration form collecting the minimum profile and KYC details.
  * New applications are created with approved=false, online=false, and Rs 0 wallet balance.
  */
 @Composable
@@ -115,11 +115,9 @@ fun DriverOnboardingCard(
     var category by remember { mutableStateOf(VehicleCategory.ECONOMY) }
     var selectedCity by remember { mutableStateOf("Peshawar") }
     var model by remember { mutableStateOf("") }
-    var yearText by remember { mutableStateOf("2022") }
     var plate by remember { mutableStateOf("") }
-    var cnic by remember { mutableStateOf("") }
-    var license by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
+    var onboardingStep by remember { mutableIntStateOf(1) }
     var pendingDocumentKey by remember { mutableStateOf<String?>(null) }
     var isProcessingDocument by remember { mutableStateOf(false) }
     var selectedDocuments by remember { mutableStateOf<Map<String, Pair<String, ImageBitmap>>>(emptyMap()) }
@@ -147,10 +145,7 @@ fun DriverOnboardingCard(
         }
     }
     val verificationDocumentLabels = listOf(
-        "selfie" to (if (strings.isUrdu) "سیلفی" else "Selfie"),
-        "cnicFront" to (if (strings.isUrdu) "شناختی کارڈ سامنے" else "CNIC Front"),
-        "cnicBack" to (if (strings.isUrdu) "شناختی کارڈ پیچھے" else "CNIC Back"),
-        "license" to (if (strings.isUrdu) "ڈرائیونگ لائسنس" else "Driving License"),
+        "cnicFront" to (if (strings.isUrdu) "شناختی کارڈ کی تصویر" else "CNIC Photo"),
         "vehicle" to (if (strings.isUrdu) "گاڑی کی تصویر" else "Vehicle Photo")
     )
 
@@ -174,9 +169,9 @@ fun DriverOnboardingCard(
                     )
                     Text(
                         text = if (strings.isUrdu) {
-                            "ایڈمن منظوری کے بعد آپ آن لائن ہو کر رائیڈز لے سکیں گے"
+                            "تین آسان مراحل • 10 مفت ٹرائل رائیڈز"
                         } else {
-                            "Submit details for Admin verification to start receiving rides"
+                            "3 quick steps • 10 free-trial rides included"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -184,6 +179,18 @@ fun DriverOnboardingCard(
                 }
             }
 
+            Text(
+                text = if (strings.isUrdu) "مرحلہ $onboardingStep / 3" else "Step $onboardingStep of 3",
+                fontWeight = FontWeight.ExtraBold,
+                color = SafarEmeraldVibrant,
+                modifier = Modifier.testTag("driver_onboarding_step")
+            )
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { onboardingStep / 3f },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (onboardingStep == 1) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -275,6 +282,22 @@ fun DriverOnboardingCard(
                 }
             }
 
+                Button(
+                    onClick = {
+                        when {
+                            name.trim().length < 2 -> formError = "Enter your full name"
+                            !isValidPkMobilePhone(phone) -> formError = "Enter a valid Pakistan mobile number"
+                            else -> {
+                                formError = null
+                                onboardingStep = 2
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("onboard_step_one_next")
+                ) { Text(if (strings.isUrdu) "اگلا مرحلہ" else "Next: Vehicle") }
+            }
+
+            if (onboardingStep == 2) {
             OutlinedTextField(
                 value = model,
                 onValueChange = { model = it },
@@ -284,49 +307,46 @@ fun DriverOnboardingCard(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("onboard_driver_model")
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = yearText,
-                    onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) yearText = it },
-                    label = { Text(strings.modelYearLabel) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = plate,
-                    onValueChange = { plate = it.uppercase() },
-                    label = { Text(strings.plateNumberLabel) },
-                    placeholder = { Text("PEW-1234") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).testTag("onboard_driver_plate")
-                )
-            }
             OutlinedTextField(
-                value = cnic,
-                onValueChange = { if (it.length <= 15) cnic = it },
-                label = { Text(if (strings.isUrdu) "شناختی کارڈ نمبر (CNIC)" else "CNIC Number (Private)") },
-                placeholder = { Text("17301-1234567-1") },
-                leadingIcon = { Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                value = plate,
+                onValueChange = { plate = it.uppercase() },
+                label = { Text(strings.plateNumberLabel) },
+                placeholder = { Text("PEW-1234") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().testTag("onboard_driver_cnic")
-            )
-            OutlinedTextField(
-                value = license,
-                onValueChange = { if (it.length <= 24) license = it },
-                label = { Text(if (strings.isUrdu) "ڈرائیونگ لائسنس نمبر" else "Driving License Number (Private)") },
-                placeholder = { Text("KPK-DL-99887") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().testTag("onboard_driver_license")
+                modifier = Modifier.fillMaxWidth().testTag("onboard_driver_plate")
             )
 
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onboardingStep = 1 },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (strings.isUrdu) "واپس" else "Back") }
+                    Button(
+                        onClick = {
+                            if (model.trim().length < 2 || plate.trim().length < 2) {
+                                formError = "Enter vehicle model and plate"
+                            } else {
+                                formError = null
+                                onboardingStep = 3
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("onboard_step_two_next")
+                    ) { Text(if (strings.isUrdu) "اگلا مرحلہ" else "Next: Photos") }
+                }
+            }
+
+            if (onboardingStep == 3) {
             Text(
                 text = if (strings.isUrdu) "تصدیقی دستاویزات" else "Verification Documents",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = if (strings.isUrdu) "CNIC اور گاڑی کی تصویر شامل کریں؛ 10 مفت ٹرائل رائیڈز فوری شامل ہوں گی اور KYC منظوری کے بعد دستیاب ہوں گی۔"
+                else "Add a CNIC and vehicle photo. 10 free-trial rides are added instantly and become available after KYC approval.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SafarEmeraldVibrant
             )
             verificationDocumentLabels.forEach { (key, label) ->
                 val selected = selectedDocuments[key]
@@ -412,10 +432,8 @@ fun DriverOnboardingCard(
                         !isValidPkMobilePhone(phone) -> formError = if (strings.isUrdu) "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)" else "Enter valid Pakistan mobile (03XX-XXXXXXX)"
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
-                        cnic.trim().length < 5 -> formError = if (strings.isUrdu) "شناختی کارڈ نمبر درج کریں" else "Enter CNIC number for verification"
-                        license.trim().length < 3 -> formError = if (strings.isUrdu) "ڈرائیونگ لائسنس نمبر درج کریں" else "Enter driving license number"
                         requireVerificationDocuments && verificationDocumentLabels.any { it.first !in selectedDocuments } ->
-                            formError = if (strings.isUrdu) "تمام تصدیقی تصاویر منتخب کریں" else "Select all five verification photos"
+                            formError = if (strings.isUrdu) "CNIC اور گاڑی کی تصویر منتخب کریں" else "Select a CNIC photo and vehicle photo"
                         else -> {
                             formError = null
                             onSubmit(
@@ -423,10 +441,10 @@ fun DriverOnboardingCard(
                                 phone,
                                 category,
                                 cleanModel,
-                                yearText.toIntOrNull() ?: 2022,
+                                2022,
                                 cleanPlate,
-                                cnic.trim(),
-                                license.trim(),
+                                "",
+                                "",
                                 selectedCity,
                                 DriverVerificationDocuments(
                                     selfieBase64 = selectedDocuments["selfie"]?.first.orEmpty(),
@@ -451,6 +469,10 @@ fun DriverOnboardingCard(
                     fontWeight = FontWeight.ExtraBold
                 )
             }
+            OutlinedButton(
+                onClick = { onboardingStep = 2 },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (strings.isUrdu) "واپس" else "Back") }
         }
     }
 }

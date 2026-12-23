@@ -134,6 +134,7 @@ import com.example.data.db.RideRequestEntity
 import com.example.data.maps.DeviceLocationHelper
 import com.example.data.maps.GpsLocationResult
 import com.example.data.maps.NominatimGeocodingClient
+import com.example.data.firebase.UserProfileDoc
 import com.example.localization.AppStrings
 import com.example.model.AppRole
 import com.example.model.BidStatus
@@ -201,6 +202,11 @@ fun PassengerScreen(
     onSendMessage: (Long, String) -> Unit,
     isAccountSuspended: Boolean = false,
     currentRole: AppRole = AppRole.PASSENGER,
+    canAccessAdmin: Boolean = false,
+    userProfile: UserProfileDoc? = null,
+    profileReady: Boolean = false,
+    totalPassengerRides: Int = 0,
+    onUpdateProfile: (String, String) -> Unit = { _, _ -> },
     darkTheme: Boolean = false,
     isNetworkConnected: Boolean = true,
     connectionState: com.example.ui.util.NetworkConnectionState = if (isNetworkConnected) com.example.ui.util.NetworkConnectionState.ONLINE else com.example.ui.util.NetworkConnectionState.OFFLINE,
@@ -460,8 +466,13 @@ fun PassengerScreen(
         liveDriverLat = activeRide?.driverLat,
         liveDriverLng = activeRide?.driverLng,
         currentRole = currentRole,
+        canAccessAdmin = canAccessAdmin,
         darkTheme = darkTheme,
         onRoleSelected = onRoleSelected,
+        userProfile = userProfile,
+        profileReady = profileReady,
+        totalPassengerRides = totalPassengerRides,
+        onUpdateProfile = onUpdateProfile,
         onToggleLanguage = onToggleLanguage,
         onToggleDarkTheme = onToggleDarkTheme,
         onLogout = onLogout,
