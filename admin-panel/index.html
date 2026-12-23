@@ -211,7 +211,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
-      getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, signOut
+      getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
     import {
       collection, doc, getDoc, getFirestore, onSnapshot, runTransaction,
@@ -419,7 +419,7 @@
         return;
       }
       try {
-        await signInWithRedirect(auth, new GoogleAuthProvider());
+        await signInWithPopup(auth, new GoogleAuthProvider());
       } catch (error) {
         $("signin-notice").textContent = `Sign-in failed: ${error.message}`;
         $("signin-notice").classList.add("error");
