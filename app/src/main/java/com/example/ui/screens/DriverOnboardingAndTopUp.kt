@@ -865,4 +865,3 @@ private suspend fun compressProofImage(context: Context, uri: Uri): Pair<String,
             null
         }
     }
-}
