@@ -240,6 +240,11 @@ private fun AuthenticatedSafarApp(
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
+                db.firestoreSettings = com.google.firebase.firestore.FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(
+                        com.google.firebase.firestore.PersistentCacheSettings.newBuilder().build()
+                    )
+                    .build()
                 SafarViewModel(
                     repository = FirestoreSafarRepository(db),
                     currentUserId = currentUserId,
@@ -646,6 +651,7 @@ private fun AuthenticatedSafarApp(
                         profileReady = profileReady,
                         totalPassengerRides = passengerRideCount,
                         onUpdateProfile = viewModel::updateProfile,
+                        onLoadDriverPhoto = viewModel::loadDriverPhoto,
                         onToggleLanguage = viewModel::toggleLanguage,
                         onToggleDarkTheme = viewModel::toggleDarkMode,
                         onLogout = onSignOut,
@@ -690,6 +696,8 @@ private fun AuthenticatedSafarApp(
                         onUpdateDriverLocation = viewModel::updateDriverLocation,
                         onRatePassenger = viewModel::rateCompletedRideAsDriver,
                         onSubmitTopUpRequest = viewModel::submitTopUpRequest,
+                        onSwitchToPassenger = { viewModel.switchRole(AppRole.PASSENGER) },
+                        onLoadDriverPhoto = viewModel::loadDriverPhoto,
                         onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, city, documents ->
                             viewModel.registerDriver(
                                 name = name,

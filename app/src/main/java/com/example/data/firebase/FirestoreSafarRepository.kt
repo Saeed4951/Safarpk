@@ -566,16 +566,32 @@ class FirestoreSafarRepository(
                 cnicNumber = snap.getString("cnicNumber").orEmpty(),
                 licenseNumber = snap.getString("licenseNumber").orEmpty(),
                 verificationDocuments = DriverVerificationDocuments(
-                    selfieBase64 = snap.getString("selfieBase64").orEmpty(),
-                    cnicFrontBase64 = snap.getString("cnicFrontBase64").orEmpty(),
-                    cnicBackBase64 = snap.getString("cnicBackBase64").orEmpty(),
-                    drivingLicenseBase64 = snap.getString("drivingLicenseBase64").orEmpty(),
-                    vehiclePhotoBase64 = snap.getString("vehiclePhotoBase64").orEmpty()
+                    driverPhotoBase64 = snap.getString("driverPhoto")
+                        ?: snap.getString("selfieBase64").orEmpty(),
+                    cnicPhotoBase64 = snap.getString("cnicPhoto")
+                        ?: snap.getString("cnicFrontBase64").orEmpty(),
+                    carRegistrationPhotoBase64 = snap.getString("carRegistrationPhoto")
+                        ?: snap.getString("vehiclePhotoBase64").orEmpty(),
+                    licensePhotoBase64 = snap.getString("licensePhoto")
+                        ?: snap.getString("drivingLicenseBase64").orEmpty()
                 )
             ).also {
                 if (it.phone.isNotBlank()) driverPhoneCache[docId] = it.phone
             }
         }.getOrNull()
+    }
+
+    suspend fun loadDriverPhoto(driverLongId: Long): String? {
+        val docId = driverIds.toDocId(driverLongId) ?: return null
+        val path = "drivers/$docId/profile/photo"
+        return try {
+            db.document(path).get().await().getString("driverPhoto")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            throw e
+        }
     }
 
     suspend fun updateUserPreference(
@@ -768,8 +784,7 @@ class FirestoreSafarRepository(
             } else {
                 val docRef = db.collection("bids").document()
                 path = docRef.path
-                docRef.set(
-                    mapOf(
+                val driverPayload = mapOf(
                         "rideId" to rideDocId,
                         "passengerUid" to rideMeta.passengerUid,
                         "driverUid" to uid,
@@ -1498,21 +1513,32 @@ class FirestoreSafarRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
             val contactPayload = mapOf<String, Any?>(
                 "ownerUid" to uid,
                 "phone" to cleanPhone,
                 "cnicNumber" to cleanCnic.takeIf { it.isNotEmpty() },
                 "licenseNumber" to cleanLicense.takeIf { it.isNotEmpty() },
-                "selfieBase64" to verificationDocuments.selfieBase64.takeIf { it.isNotBlank() },
-                "cnicFrontBase64" to verificationDocuments.cnicFrontBase64.takeIf { it.isNotBlank() },
-                "cnicBackBase64" to verificationDocuments.cnicBackBase64.takeIf { it.isNotBlank() },
-                "drivingLicenseBase64" to verificationDocuments.drivingLicenseBase64.takeIf { it.isNotBlank() },
-                "vehiclePhotoBase64" to verificationDocuments.vehiclePhotoBase64.takeIf { it.isNotBlank() },
+                "driverPhoto" to verificationDocuments.driverPhotoBase64.takeIf { it.isNotBlank() },
+                "cnicPhoto" to verificationDocuments.cnicPhotoBase64.takeIf { it.isNotBlank() },
+                "carRegistrationPhoto" to verificationDocuments.carRegistrationPhotoBase64.takeIf { it.isNotBlank() },
+                "licensePhoto" to verificationDocuments.licensePhotoBase64.takeIf { it.isNotBlank() },
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
-            docRef.collection("private").document("contact").set(contactPayload).await()
+            val batch = db.batch()
+            batch.set(docRef, driverPayload)
+            batch.set(docRef.collection("private").document("contact"), contactPayload)
+            if (verificationDocuments.driverPhotoBase64.isNotBlank()) {
+                batch.set(docRef.collection("profile").document("photo"),
+                    mapOf(
+                        "ownerUid" to uid,
+                        "driverPhoto" to verificationDocuments.driverPhotoBase64,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
             driverPhoneCache[docRef.id] = cleanPhone
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1527,9 +1553,15 @@ class FirestoreSafarRepository(
      * Nudges Firestore's underlying transport back online immediately after a signal drop
      * or when switching between Wi-Fi and 3G/4G mobile data.
      */
-    suspend fun forceReconnectNetwork() {
-        runCatching {
+    suspend fun forceReconnectNetwork(): Result<Unit> {
+        return try {
             db.enableNetwork().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "network")
+            Result.failure(e)
         }
     }
 }

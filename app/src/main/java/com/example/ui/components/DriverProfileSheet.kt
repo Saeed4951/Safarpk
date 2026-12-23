@@ -74,7 +74,9 @@ data class DriverProfileInfo(
     val vehicleYear: Int,
     val vehiclePlate: String,
     val whatsappPhone: String?,
-    val isAccepted: Boolean
+    val isAccepted: Boolean,
+    val driverId: Long? = null,
+    val driverPhotoBase64: String = ""
 )
 
 fun openWhatsAppChat(context: Context, phone: String): Boolean {
@@ -178,7 +180,8 @@ fun DriverProfileBottomSheet(
                         DriverAvatar(
                             avatarKey = profile.avatarKey,
                             size = 72.dp,
-                            borderColor = SafarLime
+                            borderColor = SafarLime,
+                            photoBase64 = profile.driverPhotoBase64
                         )
                         Box(
                             modifier = Modifier

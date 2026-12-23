@@ -121,19 +121,17 @@ data class DriverPrivateInfo(
 )
 
 data class DriverVerificationDocuments(
-    val selfieBase64: String = "",
-    val cnicFrontBase64: String = "",
-    val cnicBackBase64: String = "",
-    val drivingLicenseBase64: String = "",
-    val vehiclePhotoBase64: String = ""
+    val driverPhotoBase64: String = "",
+    val cnicPhotoBase64: String = "",
+    val carRegistrationPhotoBase64: String = "",
+    val licensePhotoBase64: String = ""
 ) {
     val isComplete: Boolean
         get() = listOf(
-            selfieBase64,
-            cnicFrontBase64,
-            cnicBackBase64,
-            drivingLicenseBase64,
-            vehiclePhotoBase64
+            driverPhotoBase64,
+            cnicPhotoBase64,
+            carRegistrationPhotoBase64,
+            licensePhotoBase64
         ).all { it.isNotBlank() && it.length <= 125_000 }
 }
 

@@ -217,6 +217,7 @@ fun PassengerScreen(
     onLogout: () -> Unit = {},
     onSelectCity: (String) -> Unit = {},
     onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
+    onLoadDriverPhoto: suspend (Long) -> String? = { null },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -236,6 +237,7 @@ fun PassengerScreen(
     var showSafetySheet by remember { mutableStateOf(false) }
     var cancelTargetRideId by remember { mutableStateOf<Long?>(null) }
     var viewingProfile by remember { mutableStateOf<DriverProfileInfo?>(null) }
+    var activeRideDriverPhoto by remember { mutableStateOf("") }
     var isLocatingGps by remember { mutableStateOf(false) }
     var gpsStatusMessage by remember { mutableStateOf<String?>(null) }
     var showOpenLocationSettings by remember { mutableStateOf(false) }
@@ -350,6 +352,19 @@ fun PassengerScreen(
                 RideStatus.IN_PROGRESS.name
             )
         }
+    LaunchedEffect(activeRide?.acceptedDriverId) {
+        activeRideDriverPhoto = activeRide?.acceptedDriverId
+            ?.let { onLoadDriverPhoto(it).orEmpty() }
+            .orEmpty()
+    }
+    LaunchedEffect(viewingProfile?.driverId) {
+        val profile = viewingProfile ?: return@LaunchedEffect
+        val driverId = profile.driverId ?: return@LaunchedEffect
+        val photo = onLoadDriverPhoto(driverId)
+        if (!photo.isNullOrBlank() && viewingProfile?.driverId == driverId) {
+            viewingProfile = viewingProfile?.copy(driverPhotoBase64 = photo)
+        }
+    }
     val unratedCompletedRide = if (activeRide == null) {
         rides.firstOrNull {
             it.id == sessionRideId &&
@@ -580,6 +595,7 @@ fun PassengerScreen(
                     ActiveRideTrackingCard(
                         ride = activeRide,
                         driverPhone = driverPhone,
+                        driverPhotoBase64 = activeRideDriverPhoto,
                         messageCount = rideMsgCount,
                         strings = strings,
                         onViewProfile = {
@@ -594,7 +610,9 @@ fun PassengerScreen(
                                 vehicleYear = activeRide.acceptedDriverYear ?: matchedDriver?.vehicleYear ?: 2022,
                                 vehiclePlate = activeRide.acceptedDriverPlate ?: matchedDriver?.vehiclePlate ?: "",
                                 whatsappPhone = driverPhone,
-                                isAccepted = true
+                                isAccepted = true,
+                                driverId = activeRide.acceptedDriverId ?: matchedDriver?.id,
+                                driverPhotoBase64 = activeRideDriverPhoto
                             )
                         },
                         onOpenChat = { showChatSheet = true },
@@ -2289,7 +2307,8 @@ private fun WaitingAndBidsCard(
                                     vehicleYear = bid.vehicleYear,
                                     vehiclePlate = bid.vehiclePlate,
                                     whatsappPhone = null, // Locked until accepted
-                                    isAccepted = false
+                                    isAccepted = false,
+                                    driverId = matchedDriver?.id
                                 )
                             )
                         },
@@ -2455,6 +2474,7 @@ private fun DriverBidOfferItem(
 private fun ActiveRideTrackingCard(
     ride: RideRequestEntity,
     driverPhone: String?,
+    driverPhotoBase64: String,
     messageCount: Int,
     strings: AppStrings,
     onViewProfile: () -> Unit,
@@ -2570,7 +2590,12 @@ private fun ActiveRideTrackingCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(onClick = onViewProfile)
             ) {
-                DriverAvatar(avatarKey = ride.acceptedDriverAvatar ?: "avatar_1", size = 56.dp, borderColor = SafarLime)
+                DriverAvatar(
+                    avatarKey = ride.acceptedDriverAvatar ?: "avatar_1",
+                    size = 56.dp,
+                    borderColor = SafarLime,
+                    photoBase64 = driverPhotoBase64
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

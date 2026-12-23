@@ -141,6 +141,18 @@ service cloud.firestore {
         (!('cnicBackBase64' in data) || (data.cnicBackBase64 is string && data.cnicBackBase64.size() <= 125000)) &&
         (!('drivingLicenseBase64' in data) || (data.drivingLicenseBase64 is string && data.drivingLicenseBase64.size() <= 125000)) &&
         (!('vehiclePhotoBase64' in data) || (data.vehiclePhotoBase64 is string && data.vehiclePhotoBase64.size() <= 125000)) &&
+        (!('driverPhoto' in data) || (data.driverPhoto is string && data.driverPhoto.size() <= 125000)) &&
+        (!('cnicPhoto' in data) || (data.cnicPhoto is string && data.cnicPhoto.size() <= 125000)) &&
+        (!('carRegistrationPhoto' in data) || (data.carRegistrationPhoto is string && data.carRegistrationPhoto.size() <= 125000)) &&
+        (!('licensePhoto' in data) || (data.licensePhoto is string && data.licensePhoto.size() <= 125000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDriverProfilePhoto(data) {
+      return data.keys().hasOnly(['ownerUid', 'driverPhoto', 'createdAt', 'updatedAt']) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.driverPhoto is string && data.driverPhoto.size() >= 1 && data.driverPhoto.size() <= 125000 &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -467,9 +479,9 @@ service cloud.firestore {
           isValidId(docId) &&
           incoming().ownerUid == request.auth.uid &&
           incoming().keys().hasAll(['ownerUid', 'phone', 'createdAt', 'updatedAt']) &&
-            incoming().keys().hasOnly(['ownerUid', 'phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['ownerUid', 'phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'driverPhoto', 'cnicPhoto', 'carRegistrationPhoto', 'licensePhoto', 'createdAt', 'updatedAt']) &&
           isValidDriverContact(incoming()) &&
-          exists(/databases/$(database)/documents/drivers/$(driverId));
+          existsAfter(/databases/$(database)/documents/drivers/$(driverId));
 
         allow update: if isSignedIn() &&
           isValidId(driverId) &&
@@ -478,11 +490,43 @@ service cloud.firestore {
           incoming().ownerUid == existing().ownerUid &&
           incoming().createdAt == existing().createdAt &&
           (existing().ownerUid == request.auth.uid || isSuperAdmin()) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'cnicNumber', 'licenseNumber', 'selfieBase64', 'cnicFrontBase64', 'cnicBackBase64', 'drivingLicenseBase64', 'vehiclePhotoBase64', 'driverPhoto', 'cnicPhoto', 'carRegistrationPhoto', 'licensePhoto', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidId(driverId) && isValidId(docId) && (
           existing().ownerUid == request.auth.uid || isAdmin()
         );
+      }
+
+      match /profile/{profileDocId} {
+        allow get: if isSignedIn() &&
+          isValidId(driverId) &&
+          profileDocId == 'photo' &&
+          (existing().ownerUid == request.auth.uid ||
+            isAdminViewer() ||
+            get(/databases/$(database)/documents/drivers/$(driverId)).data.approved == true);
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+          isValidId(driverId) &&
+          profileDocId == 'photo' &&
+          incoming().ownerUid == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/drivers/$(driverId)) &&
+          getAfter(/databases/$(database)/documents/drivers/$(driverId)).data.ownerUid == request.auth.uid &&
+          isValidDriverProfilePhoto(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(driverId) &&
+          profileDocId == 'photo' &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == request.auth.uid &&
+          isValidDriverProfilePhoto(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['driverPhoto', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+          isValidId(driverId) &&
+          profileDocId == 'photo' &&
+          (existing().ownerUid == request.auth.uid || isAdmin());
       }
     }
 

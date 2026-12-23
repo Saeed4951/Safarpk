@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -53,6 +55,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -76,20 +79,42 @@ import com.example.ui.theme.SafarLimeInk
 fun DriverAvatar(
     avatarKey: String,
     size: Dp = 48.dp,
-    borderColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    borderColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+    photoBase64: String = ""
 ) {
     val resId = if (avatarKey == "avatar_2") R.drawable.img_driver_avatar_2_1797676213370
     else R.drawable.img_driver_avatar_1_1797676212478
+    val photo = remember(photoBase64) {
+        runCatching {
+            if (photoBase64.isBlank()) null
+            else {
+                val bytes = Base64.decode(photoBase64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
 
-    Image(
-        painter = painterResource(id = resId),
-        contentDescription = stringResource(R.string.cd_driver_avatar),
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .border(2.dp, borderColor, CircleShape)
-    )
+    if (photo == null) {
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = stringResource(R.string.cd_driver_avatar),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(2.dp, borderColor, CircleShape)
+        )
+    } else {
+        Image(
+            bitmap = photo,
+            contentDescription = stringResource(R.string.cd_driver_avatar),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(2.dp, borderColor, CircleShape)
+        )
+    }
 }
 
 @Composable

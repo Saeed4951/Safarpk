@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Button
@@ -81,6 +82,7 @@ import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -144,9 +146,34 @@ fun DriverOnboardingCard(
             }
         }
     }
+    val cameraPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap: Bitmap? ->
+        val key = pendingDocumentKey
+        pendingDocumentKey = null
+        if (bitmap != null && key != null) {
+            isProcessingDocument = true
+            formError = null
+            scope.launch {
+                val result = compressCameraPhoto(bitmap)
+                isProcessingDocument = false
+                if (result != null) {
+                    selectedDocuments = selectedDocuments + (key to result)
+                } else {
+                    formError = if (strings.isUrdu) {
+                        "تصویر لوڈ نہیں ہو سکی، براہ کرم دوبارہ تصویر لیں"
+                    } else {
+                        "Could not process photo. Please try taking it again."
+                    }
+                }
+            }
+        }
+    }
     val verificationDocumentLabels = listOf(
-        "cnicFront" to (if (strings.isUrdu) "شناختی کارڈ کی تصویر" else "CNIC Photo"),
-        "vehicle" to (if (strings.isUrdu) "گاڑی کی تصویر" else "Vehicle Photo")
+        "driverPhoto" to (if (strings.isUrdu) "ڈرائیور کی تصویر / سیلفی" else "Driver Picture (Selfie)"),
+        "cnicPhoto" to (if (strings.isUrdu) "شناختی کارڈ کی تصویر" else "CNIC Picture"),
+        "carRegistrationPhoto" to (if (strings.isUrdu) "گاڑی کی رجسٹریشن کی تصویر" else "Car Registration Picture"),
+        "licensePhoto" to (if (strings.isUrdu) "ڈرائیونگ لائسنس کی تصویر" else "Driver License Picture")
     )
 
     Surface(
@@ -194,7 +221,7 @@ fun DriverOnboardingCard(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(strings.driverNameLabel) },
+                label = { Text(if (strings.isUrdu) "پورا نام" else "Full Name") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("onboard_driver_name")
@@ -343,8 +370,8 @@ fun DriverOnboardingCard(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = if (strings.isUrdu) "CNIC اور گاڑی کی تصویر شامل کریں؛ 10 مفت ٹرائل رائیڈز فوری شامل ہوں گی اور KYC منظوری کے بعد دستیاب ہوں گی۔"
-                else "Add a CNIC and vehicle photo. 10 free-trial rides are added instantly and become available after KYC approval.",
+                text = if (strings.isUrdu) "چاروں تصاویر شامل کریں؛ 10 مفت ٹرائل رائیڈز KYC منظوری کے بعد دستیاب ہوں گی۔"
+                else "Add all four photos. Your 10 free-trial rides become available after KYC approval.",
                 style = MaterialTheme.typography.bodySmall,
                 color = SafarEmeraldVibrant
             )
@@ -387,27 +414,42 @@ fun DriverOnboardingCard(
                                 fontSize = 11.sp
                             )
                         }
-                        OutlinedButton(
-                            onClick = {
-                                pendingDocumentKey = key
-                                verificationDocumentPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            enabled = !isProcessingDocument,
-                            modifier = Modifier.testTag("onboard_kyc_pick_$key")
-                        ) {
-                            if (selected != null) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingDocumentKey = key
+                                        cameraPicker.launch(null)
+                                    },
+                                    enabled = !isProcessingDocument,
+                                    modifier = Modifier.testTag("onboard_kyc_camera_$key")
+                                ) {
+                                    Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text(if (strings.isUrdu) "کیمرہ" else "Camera", fontSize = 10.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        pendingDocumentKey = key
+                                        verificationDocumentPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    enabled = !isProcessingDocument,
+                                    modifier = Modifier.testTag("onboard_kyc_pick_$key")
+                                ) {
+                                    if (selected != null) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(
+                                        text = if (selected != null) {
+                                            if (strings.isUrdu) "گیلری بدلیں" else "Gallery"
+                                        } else {
+                                            if (strings.isUrdu) "گیلری" else "Gallery"
+                                        },
+                                        fontSize = 10.sp
+                                    )
+                                }
                             }
-                            Text(
-                                text = if (selected != null) {
-                                    if (strings.isUrdu) "دوبارہ" else "Change"
-                                } else {
-                                    if (strings.isUrdu) "منتخب کریں" else "Select"
-                                },
-                                fontSize = 11.sp
-                            )
                         }
                     }
                 }
@@ -432,8 +474,8 @@ fun DriverOnboardingCard(
                         !isValidPkMobilePhone(phone) -> formError = if (strings.isUrdu) "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)" else "Enter valid Pakistan mobile (03XX-XXXXXXX)"
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
-                        requireVerificationDocuments && verificationDocumentLabels.any { it.first !in selectedDocuments } ->
-                            formError = if (strings.isUrdu) "CNIC اور گاڑی کی تصویر منتخب کریں" else "Select a CNIC photo and vehicle photo"
+                        requireVerificationDocuments &&                         verificationDocumentLabels.any { it.first !in selectedDocuments } ->
+                            formError = if (strings.isUrdu) "چاروں تصدیقی تصاویر منتخب کریں" else "Select all four verification photos"
                         else -> {
                             formError = null
                             onSubmit(
@@ -447,11 +489,10 @@ fun DriverOnboardingCard(
                                 "",
                                 selectedCity,
                                 DriverVerificationDocuments(
-                                    selfieBase64 = selectedDocuments["selfie"]?.first.orEmpty(),
-                                    cnicFrontBase64 = selectedDocuments["cnicFront"]?.first.orEmpty(),
-                                    cnicBackBase64 = selectedDocuments["cnicBack"]?.first.orEmpty(),
-                                    drivingLicenseBase64 = selectedDocuments["license"]?.first.orEmpty(),
-                                    vehiclePhotoBase64 = selectedDocuments["vehicle"]?.first.orEmpty()
+                                    driverPhotoBase64 = selectedDocuments["driverPhoto"]?.first.orEmpty(),
+                                    cnicPhotoBase64 = selectedDocuments["cnicPhoto"]?.first.orEmpty(),
+                                    carRegistrationPhotoBase64 = selectedDocuments["carRegistrationPhoto"]?.first.orEmpty(),
+                                    licensePhotoBase64 = selectedDocuments["licensePhoto"]?.first.orEmpty()
                                 )
                             )
                         }
@@ -465,7 +506,7 @@ fun DriverOnboardingCard(
                 Icon(Icons.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (strings.isUrdu) "منظوری کے لیے درخواست بھیجیں" else "Submit for Admin Approval",
+                    text = if (strings.isUrdu) "منظوری کے لیے درخواست بھیجیں" else "Complete Driver Registration",
                     fontWeight = FontWeight.ExtraBold
                 )
             }
@@ -840,6 +881,7 @@ private suspend fun compressProofImage(context: Context, uri: Uri): Pair<String,
                     break
                 }
             }
+
             if (base64.isEmpty()) {
                 val fallbackW = (current.width * 0.62f).toInt().coerceAtLeast(1)
                 val fallbackH = (current.height * 0.62f).toInt().coerceAtLeast(1)
@@ -861,8 +903,50 @@ private suspend fun compressProofImage(context: Context, uri: Uri): Pair<String,
                 return@withContext null
             }
             Pair(base64, current.asImageBitmap())
-        } catch (_: Throwable) {
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
             null
         }
-    
-}
+    }
+
+private suspend fun compressCameraPhoto(bitmap: Bitmap): Pair<String, ImageBitmap>? =
+    withContext(Dispatchers.IO) {
+        var image = bitmap
+        try {
+            val scale = minOf(
+                1f,
+                800f / bitmap.width.toFloat(),
+                1280f / bitmap.height.toFloat()
+            )
+            if (scale < 1f) {
+                image = Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (image !== bitmap) bitmap.recycle()
+            }
+
+            val output = ByteArrayOutputStream()
+            var compressed: ByteArray? = null
+            for (quality in listOf(80, 68, 56, 44, 32)) {
+                output.reset()
+                image.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                if (output.size() <= 93_000) {
+                    compressed = output.toByteArray()
+                    break
+                }
+            }
+            val bytes = compressed ?: return@withContext null
+            Pair(
+                Base64.encodeToString(bytes, Base64.NO_WRAP),
+                image.asImageBitmap()
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }

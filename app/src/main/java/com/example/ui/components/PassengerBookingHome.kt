@@ -114,6 +114,7 @@ import com.example.model.PeshawarData
 import com.example.model.PeshawarLocation
 import com.example.model.PaymentMethod
 import com.example.model.VehicleCategory
+import com.example.model.isValidPkMobilePhone
 import com.example.ui.BookingDraft
 import com.example.ui.theme.SafarEmerald
 import com.example.ui.theme.SafarEmeraldVibrant
@@ -486,6 +487,50 @@ fun InDrivePassengerBookingHome(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
+                            }
+                        }
+                    }
+                    if (connectionState != com.example.ui.util.NetworkConnectionState.ONLINE) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (connectionState == com.example.ui.util.NetworkConnectionState.RECONNECTED) {
+                                SafarEmerald
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.fillMaxWidth().testTag("passenger_connection_status")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (connectionState == com.example.ui.util.NetworkConnectionState.RECONNECTED) {
+                                        if (strings.isUrdu) "آن لائن" else "Online"
+                                    } else {
+                                        if (strings.isUrdu) "دوبارہ رابطہ ہو رہا ہے..." else "Reconnecting..."
+                                    },
+                                    color = if (connectionState == com.example.ui.util.NetworkConnectionState.RECONNECTED) {
+                                        Color.White
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (connectionState == com.example.ui.util.NetworkConnectionState.OFFLINE) {
+                                    Text(
+                                        text = if (strings.isUrdu) "دوبارہ کوشش" else "Retry",
+                                        color = SafarEmeraldVibrant,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onRetryNetwork)
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1572,6 +1617,26 @@ fun InDrivePassengerBookingHome(
                     }
                 }
 
+                Button(
+                    onClick = {
+                        onRoleSelected(AppRole.DRIVER)
+                        showModeMenu = false
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("passenger_switch_to_driver"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SafarLime,
+                        contentColor = SafarLimeInk
+                    )
+                ) {
+                    Icon(Icons.Rounded.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (strings.isUrdu) "ڈرائیور موڈ پر جائیں" else "Switch to Driver Mode",
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
                 // Role Switcher
                 Text(
                     text = if (strings.isUrdu) "موڈ منتخب کریں" else "Switch Mode",
@@ -1763,14 +1828,14 @@ fun InDrivePassengerBookingHome(
                     OutlinedTextField(
                         value = profileName,
                         onValueChange = { profileName = it.take(80) },
-                        label = { Text(if (strings.isUrdu) "نام" else "Name") },
+                        label = { Text(if (strings.isUrdu) "پورا نام" else "Full Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("quick_profile_name")
                     )
                     OutlinedTextField(
                         value = profilePhone,
                         onValueChange = { profilePhone = it.take(24) },
-                        label = { Text(if (strings.isUrdu) "فون" else "Phone") },
+                        label = { Text(strings.phoneLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("quick_profile_phone")
                     )
@@ -1778,12 +1843,12 @@ fun InDrivePassengerBookingHome(
             },
             confirmButton = {
                 Button(
-                    enabled = profileName.isNotBlank() && profilePhone.isNotBlank(),
+                    enabled = profileName.trim().length >= 2 && isValidPkMobilePhone(profilePhone),
                     onClick = {
                         profileSaveRequested = true
                         onUpdateProfile(profileName, profilePhone)
                     }
-                ) { Text(if (strings.isUrdu) "محفوظ کریں" else "Save") }
+                ) { Text(if (strings.isUrdu) "محفوظ کریں اور سفر شروع کریں" else "Save & Start Riding") }
             }
         )
     }

@@ -334,6 +334,16 @@ class SafarViewModel(
     suspend fun loadDriverPrivateInfo(driverId: Long): DriverPrivateInfo? =
         repository.loadDriverPrivateInfo(driverId)
 
+    suspend fun loadDriverPhoto(driverId: Long): String? =
+        try {
+            repository.loadDriverPhoto(driverId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _syncError.value = error.localizedMessage ?: "Could not load driver profile photo"
+            null
+        }
+
     init {
         _draft.update { it.copy(offeredFarePkr = it.recommendedFarePkr) }
         viewModelScope.launch {
@@ -453,6 +463,10 @@ class SafarViewModel(
                 showToast("Admin access is not available for this account")
                 return@launch
             }
+            if (pin.length != 6 || pin.any { !it.isDigit() }) {
+                showToast("Enter the 6-digit Office PIN")
+                return@launch
+            }
             try {
                 if (repository.verifyOfficePin(pin)) {
                     _adminPinVerified.value = true
@@ -501,7 +515,9 @@ class SafarViewModel(
         val isUr = config.value.activeLanguage == "ur"
         _syncError.value = null
         viewModelScope.launch {
-            repository.forceReconnectNetwork()
+            repository.forceReconnectNetwork().onFailure { error ->
+                _syncError.value = error.localizedMessage ?: "Could not reconnect to Firestore"
+            }
             if (_draft.value.pickup.id != _draft.value.dropoff.id) {
                 refreshLiveRoadRoute()
             }

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
@@ -159,6 +160,8 @@ fun DriverScreen(
     onRatePassenger: (Long, Int) -> Unit = { _, _ -> },
     onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
     onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String, documents: DriverVerificationDocuments) -> Unit,
+    onSwitchToPassenger: () -> Unit = {},
+    onLoadDriverPhoto: suspend (Long) -> String? = { null },
     onSendMessage: (Long, DriverEntity, String) -> Unit,
     onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
@@ -173,6 +176,21 @@ fun DriverScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                Button(
+                    onClick = onSwitchToPassenger,
+                    modifier = Modifier.fillMaxWidth().testTag("driver_switch_to_passenger"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SafarLime,
+                        contentColor = SafarLimeInk
+                    )
+                ) {
+                    Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (strings.isUrdu) "مسافر موڈ پر جائیں" else "Switch to Passenger Mode", fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            item {
                 DriverOnboardingCard(
                     strings = strings,
                     defaultName = defaultUserName,
@@ -183,6 +201,11 @@ fun DriverScreen(
 
         }
         return
+    }
+
+    var driverPhoto by remember(activeDriver.id) { mutableStateOf("") }
+    LaunchedEffect(activeDriver.id) {
+        driverPhoto = onLoadDriverPhoto(activeDriver.id).orEmpty()
     }
 
     val assignedTrip = allRides.firstOrNull {
@@ -366,6 +389,33 @@ fun DriverScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (connectionState != NetworkConnectionState.ONLINE) {
+                        Text(
+                            text = if (connectionState == NetworkConnectionState.RECONNECTED) "Online" else "Reconnecting...",
+                            color = if (connectionState == NetworkConnectionState.RECONNECTED) SafarEmeraldVibrant else SafarRed,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f).testTag("driver_connection_status")
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    OutlinedButton(
+                        onClick = onSwitchToPassenger,
+                        modifier = Modifier.testTag("driver_switch_to_passenger"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (strings.isUrdu) "مسافر موڈ" else "Switch to Passenger Mode", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = SafarEmerald,
@@ -492,7 +542,8 @@ fun DriverScreen(
                             DriverAvatar(
                                 avatarKey = activeDriver.avatarKey,
                                 size = 54.dp,
-                                borderColor = if (activeDriver.isOnline) SafarLime else MaterialTheme.colorScheme.outline
+                                borderColor = if (activeDriver.isOnline) SafarLime else MaterialTheme.colorScheme.outline,
+                                photoBase64 = driverPhoto
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
