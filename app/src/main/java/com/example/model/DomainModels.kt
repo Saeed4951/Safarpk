@@ -143,7 +143,8 @@ enum class VehicleCategory(
         else -> when (canonicalPrimary()) {
             MOTO -> 60
             RICKSHAW -> 120
-            ECONOMY -> 200
+            POOL_SHARE,
+    ECONOMY -> 200
             AC_RIDE, COMFORT, PREMIUM_COMFORT -> 280
             CITY_TO_CITY -> 500
         }
