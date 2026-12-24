@@ -494,7 +494,7 @@ class FirestoreSafarRepository(
             check(activeUid == uid) { "Active session UID mismatch" }
             val userRef = db.collection("users").document(uid)
             val userSnap = userRef.get().await()
-            val safeName = displayName.trim().ifBlank { "SafarPK User" }.take(80)
+            val safeName = displayName.trim().ifBlank { "" }.take(80)
             if (!userSnap.exists()) {
                 val payload = mapOf<String, Any?>(
                     "userId" to uid,

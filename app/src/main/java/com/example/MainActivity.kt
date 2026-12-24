@@ -201,7 +201,7 @@ fun SafarPKRoot() {
         key(uid) {
             AuthenticatedSafarApp(
                 currentUserId = uid,
-                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "SafarPK User",
+                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "",
                 email = user.email.orEmpty(),
                 photoUrl = user.photoUrl?.toString().orEmpty(),
                 initialRole = selectedRoleAfterAuth,

@@ -1044,7 +1044,7 @@ fun AdminScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = user.displayName.ifBlank { "SafarPK User" },
+                                    text = user.displayName.ifBlank { "" },
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp
                                 )

@@ -1825,14 +1825,14 @@ fun InDrivePassengerBookingHome(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    OutlinedTextField(textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), 
                         value = profileName,
                         onValueChange = { profileName = it.take(80) },
                         label = { Text(if (strings.isUrdu) "پورا نام" else "Full Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("quick_profile_name")
                     )
-                    OutlinedTextField(
+                    OutlinedTextField(textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), 
                         value = profilePhone,
                         onValueChange = { profilePhone = it.take(24) },
                         label = { Text(strings.phoneLabel) },
@@ -1895,7 +1895,7 @@ fun InDrivePassengerBookingHome(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold
                 )
-                OutlinedTextField(
+                OutlinedTextField(textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), 
                     value = districtQuery,
                     onValueChange = { districtQuery = it },
                     placeholder = {

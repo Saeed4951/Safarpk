@@ -95,7 +95,7 @@ data class InAppAlertBanner(
 data class SessionState(
     val isLoggedIn: Boolean = true,
     val phoneNumber: String = "",
-    val userName: String = "SafarPK User",
+    val userName: String = "",
     val currentRole: AppRole = AppRole.PASSENGER,
     val activeDriverId: Long = 1L,
     val isAdmin: Boolean = false,
@@ -116,7 +116,7 @@ class SafarViewModel(
         SessionState(
             isLoggedIn = true,
             phoneNumber = initialPhone,
-            userName = displayName.ifBlank { "SafarPK User" },
+            userName = displayName.ifBlank { "" },
             currentRole = initialRole.takeUnless { it == AppRole.ADMIN } ?: AppRole.PASSENGER
         )
     )
