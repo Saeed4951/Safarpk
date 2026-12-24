@@ -230,7 +230,7 @@ fun DriverOnboardingCard(
                 value = phone,
                 onValueChange = { phone = normalizePkPhoneLocal(it) },
                 label = { Text(strings.phoneLabel) },
-                prefix = { Text("+92 ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                prefix = { Text("+92 ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("onboard_driver_phone")
@@ -314,7 +314,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                     onClick = {
                         when {
                             name.trim().length < 2 -> formError = "Enter your full name"
-                            !isValidPkMobilePhone(phone) -> formError = "Enter a valid Pakistan mobile number"
+                            phone.filter { it.isDigit() }.length < 10 -> formError = "Enter a valid Pakistan mobile number"
                             else -> {
                                 formError = null
                                 onboardingStep = 2
@@ -472,7 +472,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                     val cleanModel = model.trim()
                     when {
                         cleanName.length < 2 -> formError = if (strings.isUrdu) "درست نام درج کریں" else "Enter your full name"
-                        !isValidPkMobilePhone(phone) -> formError = if (strings.isUrdu) "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)" else "Enter valid Pakistan mobile (03XX-XXXXXXX)"
+                        phone.filter { it.isDigit() }.length < 10 -> formError = if (strings.isUrdu) "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)" else "Enter valid Pakistan mobile (03XX-XXXXXXX)"
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
                         requireVerificationDocuments &&                         verificationDocumentLabels.any { it.first !in selectedDocuments } ->
