@@ -166,7 +166,7 @@ object NominatimGeocodingClient {
                     // Fallback: retry UNBIASED across ALL of Pakistan (villages/hamlets in Kurram, Hangu, KPK, etc.)
                     if (biasedQuery != query) queryNominatim(query) else emptyList()
                 }
-                val merged = mergeUniquePlaces(localMatches, remotePlaces)
+                val merged = mergeUniquePlaces(searchKpkMaster(query) + localMatches, remotePlaces)
                 val result = GeocodingSearchResult(
                     places = merged.ifEmpty { localMatches },
                     isLiveOsm = remotePlaces.isNotEmpty()
@@ -334,4 +334,53 @@ object NominatimGeocodingClient {
         secondary.forEach(::addIfUnique)
         return result
     }
+}
+
+private fun searchKpkMaster(q: String): List<PeshawarLocation> {
+    val k = q.trim().lowercase()
+    if (k.length < 2) return emptyList()
+    val all = listOf(
+        PeshawarLocation("lrh1", "LRH (Lady Reading Hospital)", "لیڈی ریڈنگ ہسپتال پشاور", 34.0083, 71.5628, "Peshawar"),
+        PeshawarLocation("nmc1", "NMC (Northwest General Hospital)", "نارتھ ویسٹ جنرل ہسپتال", 34.0004, 71.4456, "Peshawar"),
+        PeshawarLocation("rmi1", "RMI (Rehman Medical Institute)", "رحمان میڈیکل انسٹیٹیوٹ", 33.9944, 71.4382, "Peshawar"),
+        PeshawarLocation("kth1", "KTH (Khyber Teaching Hospital)", "خیبر ٹیچنگ ہسپتال", 33.9978, 71.4862, "Peshawar"),
+        PeshawarLocation("hmc1", "HMC (Hayatabad Medical Complex)", "حیات آباد میڈیکل کمپلیکس", 33.9915, 71.4305, "Peshawar"),
+        PeshawarLocation("skh1", "Shaukat Khanum Hospital Peshawar", "شوکت خانم ہسپتال پشاور", 33.9819, 71.4268, "Peshawar"),
+        PeshawarLocation("sdd1", "Saddar Bazar / Dean's Trade Center", "صدر بازار پشاور", 33.9989, 71.5421, "Peshawar"),
+        PeshawarLocation("arp1", "Bacha Khan International Airport", "باچا خان ایئرپورٹ پشاور", 33.9939, 71.5146, "Peshawar"),
+        PeshawarLocation("krk1", "Karkhano Market / Board Bazar", "کارخانو مارکیٹ / بورڈ بازار", 34.0055, 71.4187, "Peshawar"),
+        PeshawarLocation("uop1", "University of Peshawar / Town", "یونیورسٹی آف پشاور", 34.0038, 71.4847, "Peshawar"),
+        PeshawarLocation("hst1", "Hashtnagri / Qissa Khwani Bazar", "ہشت نگری / قصہ خوانی بازار", 34.0105, 71.5731, "Peshawar"),
+        PeshawarLocation("dwo1", "Daewoo Express Terminal Peshawar", "ڈائیوو ٹرمینل پشاور", 34.0097, 71.5982, "Peshawar"),
+        PeshawarLocation("mmc1", "MMC (Mardan Medical Complex)", "مردان میڈیکل کمپلیکس", 34.1805, 72.0335, "Mardan"),
+        PeshawarLocation("dhqm", "DHQ Hospital Mardan / AWKUM", "ڈی ایچ کیو ہسپتال مردان", 34.1989, 72.0445, "Mardan"),
+        PeshawarLocation("smt1", "Sheikh Maltoon Town / Bank Road Mardan", "شیخ ملتون ٹاؤن مردان", 34.1722, 72.0228, "Mardan"),
+        PeshawarLocation("tkht1", "Takht-i-Bahi Mardan", "تخت بھائی مردان", 34.2911, 71.9455, "Mardan"),
+        PeshawarLocation("nsr1", "Nowshera Cantt / City KPK", "نوشہرہ شہر", 34.0153, 71.9747, "Nowshera"),
+        PeshawarLocation("chr1", "Charsadda City KPK", "چارسدہ شہر", 34.1494, 71.7408, "Charsadda"),
+        PeshawarLocation("swb1", "Swabi City / GIKI Topi", "صوابی شہر", 34.1201, 72.4698, "Swabi"),
+        PeshawarLocation("koh1", "Kohat City KPK", "کوہاٹ شہر", 33.5889, 71.4429, "Kohat"),
+        PeshawarLocation("hgo1", "Hangu City KPK", "ہنگو شہر", 33.5319, 71.0595, "Hangu"),
+        PeshawarLocation("krk2", "Karak City KPK", "کرک شہر", 33.1163, 71.0935, "Karak"),
+        PeshawarLocation("bnn1", "Bannu City KPK", "بنوں شہر", 32.9889, 70.6056, "Bannu"),
+        PeshawarLocation("lki1", "Lakki Marwat City KPK", "لکی مروت", 32.6072, 70.9125, "Lakki Marwat"),
+        PeshawarLocation("dik1", "Dera Ismail Khan (D.I.Khan)", "ڈیرہ اسماعیل خان", 31.8320, 70.9019, "D.I.Khan"),
+        PeshawarLocation("tnk1", "Tank City KPK", "ٹانک شہر", 32.2217, 70.3793, "Tank"),
+        PeshawarLocation("abt1", "Abbottabad / Ayub Medical Complex", "ایبٹ آباد", 34.1688, 73.2195, "Abbottabad"),
+        PeshawarLocation("mns1", "Mansehra City KPK", "مانسہرہ شہر", 34.3313, 73.1980, "Mansehra"),
+        PeshawarLocation("hrp1", "Haripur City KPK", "ہری پور شہر", 33.9942, 72.9333, "Haripur"),
+        PeshawarLocation("btg1", "Battagram KPK", "بٹگرام", 34.6772, 73.0233, "Battagram"),
+        PeshawarLocation("swt1", "Mingora / Swat (Saidu Sharif)", "مینگورہ سوات", 34.7717, 72.3602, "Swat"),
+        PeshawarLocation("bnr1", "Buner / Daggar KPK", "بونیر", 34.4943, 72.4840, "Buner"),
+        PeshawarLocation("shn1", "Shangla / Alpuri KPK", "شانگلہ", 34.8872, 72.6003, "Shangla"),
+        PeshawarLocation("mlk1", "Malakand / Batkhela KPK", "مالاکنڈ بٹ خیلہ", 34.6178, 71.9721, "Malakand"),
+        PeshawarLocation("dir1", "Timergara Lower Dir / Upper Dir", "تیمرگرہ دیر", 34.8282, 71.8417, "Dir"),
+        PeshawarLocation("cht1", "Chitral City KPK", "چترال شہر", 35.8518, 71.7864, "Chitral"),
+        PeshawarLocation("bjr1", "Khar Bajaur KPK", "خار باجوڑ", 34.7354, 71.5134, "Bajaur"),
+        PeshawarLocation("mhm1", "Ghalanai Mohmand KPK", "مہمند", 34.3219, 71.3942, "Mohmand"),
+        PeshawarLocation("khb1", "Jamrud / Landi Kotal Khyber", "جمرود خیبر", 34.0000, 71.3800, "Khyber"),
+        PeshawarLocation("krm1", "Parachinar Kurram KPK", "پاراچنار کرم", 33.8992, 70.1008, "Kurram"),
+        PeshawarLocation("wzr1", "Miranshah / Wana Waziristan", "وزیرستان", 32.9972, 70.0692, "Waziristan")
+    )
+    return all.filter { it.nameEn.lowercase().contains(k) || it.nameUr.contains(k) || it.city.lowercase().contains(k) }
 }
