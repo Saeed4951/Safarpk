@@ -345,38 +345,7 @@ fun AuthScreen(
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val trimmedPhone = phone.trim()
                         if (trimmedPhone.isNotEmpty() && !com.example.model.isValidPkMobilePhone(trimmedPhone)) {
-                            errorMsg = if (strings.isUrdu) {
-                                "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)"
-                            } else {
-                                "Enter a valid Pakistani mobile number (03XX-XXXXXXX)"
-                            }
-                            return@Button
-                        }
-                        errorMsg = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onAuthSuccess = {
-                                isLoading = false
-                                val formatted = formatPkPhone(phone)
-                                onAuthenticated(formatted, selectedRole)
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMsg = if (strings.isUrdu) {
-                                    "گوگل سائن اِن میں مسئلہ آیا: $msg"
-                                } else {
-                                    msg
-                                }
-                            },
-                            onAuthCancelled = {
-                                        com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener {
-                                            isLoading = false
-                                            onAuthAuthenticated(formatPkPhone(phone), selectedRole)
-                                        }
-                                }
+                            com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener { onAuthAuthenticated(formatPkPhone(phone), selectedRole) }
                             }
                         )
                     },
