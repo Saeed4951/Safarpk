@@ -225,7 +225,7 @@ fun EnterRouteFullScreenModal(
         searchResults = NominatimGeocodingClient.searchLocalLandmarks(trimmed, draft.activeCity)
         isSearchingOsm = true
         delay(600L)
-        val res = com.example.data.maps.GoogleRoutingAndPlacesClient.searchPlacesGoogleFirst(ctx, trimmed, biasCityName = draft.activeCity)
+        val res = NominatimGeocodingClient.searchPakistan(trimmed, biasCityName = draft.activeCity)
         searchResults = res.places
         isShowingLiveOsm = res.isLiveOsm
         isSearchingOsm = false

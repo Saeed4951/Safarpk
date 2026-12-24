@@ -57,7 +57,7 @@ fun vehicleVectorIcon(category: VehicleCategory): ImageVector = when (category) 
     VehicleCategory.RICKSHAW -> Icons.Rounded.ElectricRickshaw
     VehicleCategory.POOL_SHARE -> Color(0xFF0D9488)
     VehicleCategory.ECONOMY -> Icons.Rounded.DirectionsCar
-    VehicleCategory.POOL_SHARE -> Icons.Rounded.Groups
+    VehicleCategory.POOL_SHARE -> Icons.Rounded.Commute
     VehicleCategory.AC_RIDE -> Icons.Rounded.LocalTaxi
     VehicleCategory.COMFORT -> Icons.Rounded.DirectionsCar
     VehicleCategory.CITY_TO_CITY -> Icons.Rounded.Commute

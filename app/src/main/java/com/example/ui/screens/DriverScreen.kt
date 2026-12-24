@@ -169,12 +169,6 @@ fun DriverScreen(
 ) {
     val context = LocalContext.current
     LaunchedEffect(activeDriver.isOnline, activeDriver.isBlocked) {
-        if (activeDriver.isOnline && !activeDriver.isBlocked) {
-            DriverLocationService.start(context)
-        } else {
-            DriverLocationService.stop(context)
-        }
-    }
 
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
