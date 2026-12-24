@@ -360,18 +360,18 @@ fun AuthScreen(
                             scope = scope,
                             onAuthSuccess = {
                                         isLoading = false
-                                        onAuthAuthenticated(formatPkPhone(phone), selectedRole)
+                                        onAuthenticated(formatPkPhone(phone), selectedRole)
                                     },
                                     onAuthError = { _ ->
                                         com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener {
                                             isLoading = false
-                                            onAuthAuthenticated(formatPkPhone(phone), selectedRole)
+                                            onAuthenticated(formatPkPhone(phone), selectedRole)
                                         }
                                     },
                                     onAuthCancelled = {
                                         com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener {
                                             isLoading = false
-                                            onAuthAuthenticated(formatPkPhone(phone), selectedRole)
+                                            onAuthenticated(formatPkPhone(phone), selectedRole)
                                         }
                                     }
                         )
