@@ -308,6 +308,7 @@ fun DriverOnboardingCard(
                     )
                 }
             }
+formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.graphics.Color.Red, modifier=androidx.compose.ui.Modifier.padding(bottom=6.dp)) }
 
                 Button(
                     onClick = {
