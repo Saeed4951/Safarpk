@@ -107,6 +107,16 @@ enum class VehicleCategory(
         perKmPkr = 16,
         etaMin = 2
     ),
+    POOL_SHARE(
+        id = "POOL_SHARE",
+        nameEn = "Pool Share (35% Off)",
+        nameUr = "شیئرڈ رائیڈ (35% بچت)",
+        tagEn = "2-3 Riders • Save 35%",
+        tagUr = "مشترکہ سفر • سستا کرایہ",
+        baseFarePkr = 85,
+        perKmPkr = 22,
+        etaMin = 4
+    ),
     // Legacy aliases retained so existing Firestore records remain readable without migration.
     COMFORT(
         id = "COMFORT",
@@ -152,6 +162,7 @@ enum class VehicleCategory(
      * Maps legacy Firestore category IDs into the 5 primary business categories for ride matching.
      */
     fun canonicalPrimary(): VehicleCategory = when (this) {
+        POOL_SHARE -> ECONOMY
         COMFORT, PREMIUM_COMFORT -> AC_RIDE
         else -> this
     }

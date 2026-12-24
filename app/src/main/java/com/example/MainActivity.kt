@@ -115,6 +115,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try { com.example.data.maps.GoogleDirectionsHelper.apiKey = packageManager.getApplicationInfo(packageName, 128).metaData?.getString("com.google.android.geo.API_KEY").orEmpty() } catch (_: Exception) {}
         LocalMapCache.init(applicationContext)
         enableEdgeToEdge()
         setContent {

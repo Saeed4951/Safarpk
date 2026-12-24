@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import com.example.service.DriverLocationService
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.location.Location
@@ -167,6 +168,14 @@ fun DriverScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    LaunchedEffect(activeDriver.isOnline, activeDriver.isBlocked) {
+        if (activeDriver.isOnline && !activeDriver.isBlocked) {
+            DriverLocationService.start(context)
+        } else {
+            DriverLocationService.stop(context)
+        }
+    }
+
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
     if (activeDriver == null) {

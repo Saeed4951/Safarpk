@@ -130,6 +130,7 @@ fun EnterRouteFullScreenModal(
     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
 
@@ -224,7 +225,7 @@ fun EnterRouteFullScreenModal(
         searchResults = NominatimGeocodingClient.searchLocalLandmarks(trimmed, draft.activeCity)
         isSearchingOsm = true
         delay(600L)
-        val res = NominatimGeocodingClient.searchPakistan(trimmed, biasCityName = draft.activeCity)
+        val res = GoogleRoutingAndPlacesClient.searchPlacesGoogleFirst(ctx, trimmed, biasCityName = draft.activeCity)
         searchResults = res.places
         isShowingLiveOsm = res.isLiveOsm
         isSearchingOsm = false
