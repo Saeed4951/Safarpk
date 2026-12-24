@@ -806,11 +806,11 @@ fun InDrivePassengerBookingHome(
                     if (isAccountSuspended) {
                         item {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = SafarRed.copy(alpha = 0.14f),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, SafarRed, RoundedCornerShape(14.dp))
+                                    .border(1.dp, SafarRed, RoundedCornerShape(10.dp))
                                     .testTag("passenger_suspended_banner")
                             ) {
                                 Row(
@@ -867,7 +867,7 @@ fun InDrivePassengerBookingHome(
                                                 onUseGpsClick()
                                             },
                                             enabled = !isLocatingGps,
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.height(50.dp).testTag("map_pick_my_location")
                                         ) {
                                             Icon(
@@ -884,7 +884,7 @@ fun InDrivePassengerBookingHome(
                                     }
                                     OutlinedButton(
                                         onClick = onCancelMapPick,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.weight(0.42f).height(50.dp).testTag("map_pick_cancel")
                                     ) {
                                         Text(
@@ -895,7 +895,7 @@ fun InDrivePassengerBookingHome(
                                     androidx.compose.material3.Button(
                                         onClick = { onConfirmMapPick(mapPickLat, mapPickLon) },
                                         enabled = !isConfirmingMapPick,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                                             containerColor = SafarLime,
                                             contentColor = SafarLimeInk
@@ -1039,7 +1039,7 @@ fun InDrivePassengerBookingHome(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                                         .padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1108,7 +1108,7 @@ fun InDrivePassengerBookingHome(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                                         .padding(start = 12.dp, end = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -1135,7 +1135,7 @@ fun InDrivePassengerBookingHome(
                                 Button(
                                     onClick = onRequestRide,
                                     enabled = !isAccountSuspended,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = SafarLime,
                                         contentColor = SafarLimeInk
@@ -1147,7 +1147,7 @@ fun InDrivePassengerBookingHome(
                                 ) {
                                     Text(
                                         text = if (strings.isUrdu) "ڈرائیور تلاش کریں • Rs ${draft.finalOfferPkr}" else "Find drivers • PKR ${draft.finalOfferPkr}",
-                                        fontSize = 16.sp,
+                                        fontSize = 19.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                 }
@@ -1523,7 +1523,7 @@ fun InDrivePassengerBookingHome(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1623,7 +1623,7 @@ fun InDrivePassengerBookingHome(
                         showModeMenu = false
                     },
                     modifier = Modifier.fillMaxWidth().testTag("passenger_switch_to_driver"),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SafarLime,
                         contentColor = SafarLimeInk
@@ -1647,7 +1647,7 @@ fun InDrivePassengerBookingHome(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1825,14 +1825,14 @@ fun InDrivePassengerBookingHome(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), 
+                    OutlinedTextField(
                         value = profileName,
                         onValueChange = { profileName = it.take(80) },
                         label = { Text(if (strings.isUrdu) "پورا نام" else "Full Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("quick_profile_name")
                     )
-                    OutlinedTextField(textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), 
+                    OutlinedTextField(
                         value = profilePhone,
                         onValueChange = { profilePhone = it.take(24) },
                         label = { Text(strings.phoneLabel) },
@@ -1895,7 +1895,7 @@ fun InDrivePassengerBookingHome(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold
                 )
-                OutlinedTextField(textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), 
+                OutlinedTextField(
                     value = districtQuery,
                     onValueChange = { districtQuery = it },
                     placeholder = {
@@ -1906,7 +1906,7 @@ fun InDrivePassengerBookingHome(
                     },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().testTag("district_picker_search")
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
