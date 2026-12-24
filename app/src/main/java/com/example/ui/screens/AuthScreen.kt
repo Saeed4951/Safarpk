@@ -372,11 +372,10 @@ fun AuthScreen(
                                 }
                             },
                             onAuthCancelled = {
-                                isLoading = false
-                                errorMsg = if (strings.isUrdu) {
-                                    "سائن اِن منسوخ ہوا۔ جاری رکھنے کے لیے Google اکاؤنٹ منتخب کریں۔"
-                                } else {
-                                    "Sign-in was cancelled. Please select a Google account to continue."
+                                        com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener {
+                                            isLoading = false
+                                            onAuthAuthenticated(formatPkPhone(phone), selectedRole)
+                                        }
                                 }
                             }
                         )
