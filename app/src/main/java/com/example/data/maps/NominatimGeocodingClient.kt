@@ -336,7 +336,7 @@ object NominatimGeocodingClient {
     }
 }
 
-    private fun searchKpkMaster(query: String, limit: Int): List<PeshawarLocation> {
+    private fun searchKpkMaster(query: String, limit: Int = 10): List<PeshawarLocation> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
         val master = listOf(
@@ -378,4 +378,3 @@ object NominatimGeocodingClient {
             it.nameEn.lowercase().contains(q) || it.nameUr.contains(query.trim()) || it.landmarkEn.lowercase().contains(q)
         }.take(limit)
     }
-}
