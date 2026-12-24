@@ -60,8 +60,7 @@ enum class VehicleCategory(
         seats = 4,
         baseFarePkr = 200,
         perKmPkr = 32,
-        etaMin = 4,
-        seats = 3
+        etaMin = 4
     ),
     AC_RIDE(
         id = "AC_RIDE",
@@ -108,16 +107,7 @@ enum class VehicleCategory(
         perKmPkr = 16,
         etaMin = 2
     ),
-    POOL_SHARE(
-        id = "POOL_SHARE",
-        nameEn = "Pool Share (35% Off)",
-        nameUr = "شیئرڈ رائیڈ (35% بچت)",
-        tagEn = "2-3 Riders • Save 35%",
-        tagUr = "مشترکہ سفر • سستا کرایہ",
-        baseFarePkr = 85,
-        perKmPkr = 22,
-        etaMin = 4
-    ),
+    POOL_SHARE(id = "POOL_SHARE", nameEn = "Pool Share (35% Off)", nameUr = "شیئرڈ رائیڈ (35% بچت)", tagEn = "2-3 Riders • Save 35%", tagUr = "مشترکہ سفر • سستا کرایہ", baseFarePkr = 85, perKmPkr = 22, etaMin = 4, seats = 3),
     // Legacy aliases retained so existing Firestore records remain readable without migration.
     COMFORT(
         id = "COMFORT",
