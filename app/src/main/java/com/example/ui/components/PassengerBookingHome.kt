@@ -412,8 +412,8 @@ fun InDrivePassengerBookingHome(
                             Icon(
                                 imageVector = Icons.Rounded.Menu,
                                 contentDescription = if (strings.isUrdu) "مینو اور موڈ سوئچر" else "Menu and mode switcher",
-                                tint = if (isDark) SafarLime else Color(0xFF111827),
-                                modifier = Modifier.size(24.dp)
+                                tint = if (isDark) SafarLime else Color(0xFF15803D),
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                     }
@@ -445,7 +445,7 @@ fun InDrivePassengerBookingHome(
                                 Icon(
                                     imageVector = if (darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                                     contentDescription = if (darkTheme) "Light mode" else "Dark mode",
-                                    tint = if (isDark) SafarLime else Color(0xFF111827),
+                                    tint = if (isDark) SafarLime else Color(0xFF15803D),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -483,7 +483,7 @@ fun InDrivePassengerBookingHome(
                                 )
                                 Text(
                                     text = if (strings.isUrdu) "EN" else "اردو",
-                                    color = if (isDark) Color.White else Color(0xFF111827),
+                                    color = if (isDark) Color.White else Color(0xFF15803D),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -567,7 +567,7 @@ fun InDrivePassengerBookingHome(
                     // Floating black pill badge right above the central pin
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color(0xFF111827),
+                        color = Color(0xFF15803D),
                         shadowElevation = 8.dp,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -695,7 +695,7 @@ fun InDrivePassengerBookingHome(
                         Icon(
                             imageVector = Icons.Rounded.MyLocation,
                             contentDescription = stringResource(R.string.cd_use_gps_location),
-                            tint = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) SafarSky else (if (isDark) SafarLime else Color(0xFF111827)),
+                            tint = if (DeviceLocationHelper.isGpsLocation(draft.pickup)) SafarSky else (if (isDark) SafarLime else Color(0xFF15803D)),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -713,7 +713,7 @@ fun InDrivePassengerBookingHome(
                         .padding(start = 14.dp, bottom = sheetOverlap + 14.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -837,7 +837,7 @@ fun InDrivePassengerBookingHome(
                     // Map Pick Confirmation Card (when user tapped "Select on map")
                     if (mapPickMode != null) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 Text(
                                     text = if (mapPickMode == "TO") {
                                         if (strings.isUrdu) "اپنا ڈراپ آف پوائنٹ کنفرم کریں" else "Confirm your drop-off point"
@@ -857,7 +857,7 @@ fun InDrivePassengerBookingHome(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(18.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (mapPickMode == "FROM") {
@@ -927,8 +927,8 @@ fun InDrivePassengerBookingHome(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 2.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    .padding(horizontal = 2.dp, vertical = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1048,7 +1048,7 @@ fun InDrivePassengerBookingHome(
                                     OutlinedButton(
                                         onClick = { onAdjustFare(-fareStep) },
                                         shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
                                         modifier = Modifier.height(46.dp).testTag("fare_decrease_button")
                                     ) {
                                         Text("−$fareStep", color = SafarRed, fontWeight = FontWeight.ExtraBold)
@@ -1068,7 +1068,7 @@ fun InDrivePassengerBookingHome(
                                     OutlinedButton(
                                         onClick = { onAdjustFare(fareStep) },
                                         shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
                                         modifier = Modifier.height(46.dp).testTag("fare_increase_button")
                                     ) {
                                         Text("+$fareStep", color = SafarEmeraldVibrant, fontWeight = FontWeight.ExtraBold)
@@ -1287,7 +1287,7 @@ fun InDrivePassengerBookingHome(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
                                 INDRIVE_CARD_ORDER.forEach { category ->
                                     val isSelected = if (category == VehicleCategory.CITY_TO_CITY) {
@@ -1367,7 +1367,7 @@ fun InDrivePassengerBookingHome(
                                             imageVector = Icons.Rounded.Search,
                                             contentDescription = null,
                                             tint = Color.White,
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(30.dp)
                                         )
                                     }
                                     Text(
@@ -1491,7 +1491,7 @@ fun InDrivePassengerBookingHome(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1533,7 +1533,7 @@ fun InDrivePassengerBookingHome(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
                             Surface(
                                 shape = CircleShape,
@@ -1545,7 +1545,7 @@ fun InDrivePassengerBookingHome(
                                         Icons.Rounded.Person,
                                         contentDescription = if (strings.isUrdu) "پروفائل تصویر" else "Profile photo",
                                         tint = SafarEmerald,
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(30.dp)
                                     )
                                     AsyncImage(
                                         model = userProfile?.photoUrl?.takeIf { it.isNotBlank() },
@@ -1700,7 +1700,7 @@ fun InDrivePassengerBookingHome(
                 // Language & Theme Controls
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     OutlinedButton(
                         onClick = { onToggleLanguage() },
@@ -1739,7 +1739,7 @@ fun InDrivePassengerBookingHome(
                 // Support & Legal (WhatsApp Customer Support + Privacy Policy Modal)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     OutlinedButton(
                         onClick = {
@@ -1887,8 +1887,8 @@ fun InDrivePassengerBookingHome(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 Text(
                     text = if (strings.isUrdu) "تمام KPK اضلاع، گاؤں اور پاکستان کے شہر" else "All KPK Districts, Villages & Pakistan",
@@ -1967,7 +1967,7 @@ fun InDrivePassengerBookingHome(
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.LocationCity,
