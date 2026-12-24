@@ -375,6 +375,6 @@ object NominatimGeocodingClient {
             PeshawarLocation("dikhan_city", "Dera Ismail Khan, KPK", "ڈیرہ اسماعیل خان", 0.38f, 0.96f, "Circular Road, D.I. Khan", "سرکلر روڈ ڈیرہ اسماعیل خان", 31.8626, 70.9019)
         )
         return master.filter {
-            it.nameEn.lowercase().contains(q) || it.nameUr.contains(query.trim()) || it.landmarkEn.lowercase().contains(q)
+            q.split(" ").filter { it.length >= 2 }.all { w -> it.nameEn.lowercase().contains(w) || it.landmarkEn.lowercase().contains(w) } || it.nameUr.contains(query.trim())
         }.take(limit)
     }

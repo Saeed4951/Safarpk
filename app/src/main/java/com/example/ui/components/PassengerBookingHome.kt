@@ -248,7 +248,7 @@ fun InDrivePassengerBookingHome(
         if (profileReady) {
             profileName = userProfile?.displayName.orEmpty()
             profilePhone = userProfile?.phone.orEmpty()
-            if (profileName.isBlank() || profileName == "SafarPK User" || profilePhone.isBlank()) {
+            if (profileName.isBlank() || profileName == "" || profilePhone.isBlank()) {
                 showProfileDialog = true
             }
         }
@@ -1557,7 +1557,7 @@ fun InDrivePassengerBookingHome(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    userProfile?.displayName?.ifBlank { "SafarPK User" } ?: "SafarPK User",
+                                    userProfile?.displayName?.ifBlank { "" } ?: "",
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
