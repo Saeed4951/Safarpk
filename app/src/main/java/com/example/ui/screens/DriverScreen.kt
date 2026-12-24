@@ -178,6 +178,7 @@ fun DriverScreen(
 
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
+    LaunchedEffect(activeDriver?.isOnline, activeDriver?.isBlocked) { if (activeDriver?.isOnline == true && !activeDriver.isBlocked) DriverLocationService.start(context) else DriverLocationService.stop(context) }
     if (activeDriver == null) {
         LazyColumn(
             modifier = modifier.fillMaxSize(),

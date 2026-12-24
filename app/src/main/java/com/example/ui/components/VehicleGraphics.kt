@@ -44,6 +44,7 @@ import com.example.model.VehicleCategory
 fun vehiclePhotoRes(category: VehicleCategory): Int = when (category) {
     VehicleCategory.MOTO -> R.drawable.img_veh_moto_side_1797844967974
     VehicleCategory.RICKSHAW -> R.drawable.img_veh_auto_side_1797844968106
+    VehicleCategory.POOL_SHARE -> Color(0xFF0D9488)
     VehicleCategory.ECONOMY -> R.drawable.img_veh_mini_side_1797844966535
     VehicleCategory.AC_RIDE -> R.drawable.img_veh_ac_sedan_side_1797844969864
     VehicleCategory.COMFORT -> R.drawable.img_car_comfort_1797688161996
@@ -54,7 +55,9 @@ fun vehiclePhotoRes(category: VehicleCategory): Int = when (category) {
 fun vehicleVectorIcon(category: VehicleCategory): ImageVector = when (category) {
     VehicleCategory.MOTO -> Icons.Rounded.TwoWheeler
     VehicleCategory.RICKSHAW -> Icons.Rounded.ElectricRickshaw
+    VehicleCategory.POOL_SHARE -> Color(0xFF0D9488)
     VehicleCategory.ECONOMY -> Icons.Rounded.DirectionsCar
+    VehicleCategory.POOL_SHARE -> Icons.Rounded.Groups
     VehicleCategory.AC_RIDE -> Icons.Rounded.LocalTaxi
     VehicleCategory.COMFORT -> Icons.Rounded.DirectionsCar
     VehicleCategory.CITY_TO_CITY -> Icons.Rounded.Commute

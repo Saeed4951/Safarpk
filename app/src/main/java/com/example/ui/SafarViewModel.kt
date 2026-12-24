@@ -895,7 +895,7 @@ class SafarViewModel(
                         RideStatus.ARRIVED.name,
                         RideStatus.IN_PROGRESS.name
                     ))
-        val staleActive = s.rides.filter { it.passengerPhone == s.phoneNumber && it.status.name in listOf("SEARCHING","DRIVER_ASSIGNED","DRIVER_ARRIVING","IN_PROGRESS") && (System.currentTimeMillis() - it.createdAtMillis > 20 * 60 * 1000L) }; if (staleActive.isNotEmpty()) { viewModelScope.launch { staleActive.forEach { runCatching { repository.updateRideStatus(it.id, RideStatus.CANCELLED) } } } } else if (hasActiveSessionRide) {
+        val staleActive = rides.filter { it.passengerPhone == phoneNumber && it.status.name in listOf("SEARCHING","DRIVER_ASSIGNED","DRIVER_ARRIVING","IN_PROGRESS") && (System.currentTimeMillis() - it.createdAtMillis > 20 * 60 * 1000L) }; if (staleActive.isNotEmpty()) { viewModelScope.launch { staleActive.forEach { runCatching { repository.updateRideStatus(it.id, RideStatus.CANCELLED) } } } } else if (hasActiveSessionRide) {
             showToast(
                 if (isUr) "پہلے موجودہ سفر مکمل یا منسوخ کریں"
                 else "Please complete or cancel your active ride first"
