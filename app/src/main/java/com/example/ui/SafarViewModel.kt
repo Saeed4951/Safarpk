@@ -72,7 +72,7 @@ data class BookingDraft(
         )
 
     val minFarePkr: Int
-        get() = selectedCategory.minimumFarePkr(isCityToCity)
+        get() = if (!isCityToCity) when (selectedCategory.canonicalPrimary().id.lowercase()) { "bike", "moto", "motorcycle" -> 100; "mini", "minicar", "mini_car", "ride_mini", "ac_mini" -> 150; else -> selectedCategory.minimumFarePkr(false) } else selectedCategory.minimumFarePkr(true)
 
     val effectiveDiscountPkr: Int
         get() = when (promoCode.uppercase()) {

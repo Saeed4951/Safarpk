@@ -336,6 +336,46 @@ object NominatimGeocodingClient {
     }
 }
 
-private fun searchKpkMaster(q: String): List<PeshawarLocation> {
-        return emptyList()
+    private fun searchKpkMaster(query: String, limit: Int): List<PeshawarLocation> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val master = listOf(
+            PeshawarLocation("lrh_hospital", "Lady Reading Hospital (LRH), Peshawar", "لیڈی ریڈنگ ہسپتال پشاور", 0.62f, 0.48f, "G.T. Road / Hashtnagri, Peshawar", "جی ٹی روڈ پشاور", 34.0079, 71.5646),
+            PeshawarLocation("kth_hospital", "Khyber Teaching Hospital (KTH), Peshawar", "خیبر ٹیچنگ ہسپتال پشاور", 0.36f, 0.49f, "University Road, Peshawar", "یونیورسٹی روڈ پشاور", 34.0006, 71.4847),
+            PeshawarLocation("hmc_hospital", "Hayatabad Medical Complex (HMC), Peshawar", "حیات آباد میڈیکل کمپلیکس پشاور", 0.22f, 0.56f, "Phase 4, Hayatabad, Peshawar", "فیز 4 حیات آباد پشاور", 33.9918, 71.4398),
+            PeshawarLocation("rmi_hospital", "Rehman Medical Institute (RMI), Peshawar", "رحمان میڈیکل انسٹیٹیوٹ پشاور", 0.20f, 0.58f, "Phase 5, Hayatabad, Peshawar", "فیز 5 حیات آباد پشاور", 33.9875, 71.4285),
+            PeshawarLocation("nwh_hospital", "Northwest General Hospital, Peshawar", "نارتھ ویسٹ جنرل ہسپتال پشاور", 0.21f, 0.57f, "Phase 5, Hayatabad, Peshawar", "فیز 5 حیات آباد پشاور", 33.9892, 71.4321),
+            PeshawarLocation("saddar_bazar", "Saddar Bazar, Peshawar Cantt", "صدر بازار پشاور کینٹ", 0.54f, 0.52f, "Peshawar Cantonment", "پشاور چھاؤنی", 34.0012, 71.5365),
+            PeshawarLocation("deans_center", "Deans Trade Center, Peshawar", "ڈینز ٹریڈ سینٹر پشاور", 0.52f, 0.51f, "Islamia Road, Saddar, Peshawar", "اسلامیہ روڈ صدر پشاور", 34.0029, 71.5318),
+            PeshawarLocation("board_bazar", "Board Bazar, University Road, Peshawar", "بورڈ بازار یونیورسٹی روڈ پشاور", 0.32f, 0.51f, "University Road, Peshawar", "یونیورسٹی روڈ پشاور", 33.9985, 71.4712),
+            PeshawarLocation("karkhano_market", "Karkhano Market, Hayatabad, Peshawar", "کارخانو مارکیٹ پشاور", 0.16f, 0.54f, "Jamrud Road, Hayatabad, Peshawar", "جمرود روڈ پشاور", 33.9961, 71.4152),
+            PeshawarLocation("university_peshawar", "University of Peshawar", "جامعہ پشاور", 0.35f, 0.48f, "University Road, Peshawar", "یونیورسٹی روڈ پشاور", 34.0086, 71.4878),
+            PeshawarLocation("hayatabad_phase1", "Hayatabad Phase 1, Peshawar", "حیات آباد فیز 1 پشاور", 0.26f, 0.53f, "Bagh-e-Naran Chowk, Hayatabad", "باغ ناران چوک حیات آباد", 33.9945, 71.4520),
+            PeshawarLocation("hayatabad_phase3", "Hayatabad Phase 3 Chowk, Peshawar", "حیات آباد فیز 3 چوک پشاور", 0.24f, 0.55f, "Phase 3, Hayatabad, Peshawar", "فیز 3 حیات آباد پشاور", 33.9922, 71.4455),
+            PeshawarLocation("hayatabad_phase6", "Hayatabad Phase 6, Peshawar", "حیات آباد فیز 6 پشاور", 0.18f, 0.60f, "Phase 6, Hayatabad, Peshawar", "فیز 6 حیات آباد پشاور", 33.9810, 71.4250),
+            PeshawarLocation("qissa_khwani", "Qissa Khwani Bazar, Peshawar", "قصہ خوانی بازار پشاور", 0.60f, 0.49f, "Interior City, Peshawar", "اندرون شہر پشاور", 34.0068, 71.5602),
+            PeshawarLocation("dabgari_gardens", "Dabgari Gardens, Peshawar", "ڈبگری گارڈنز پشاور", 0.57f, 0.50f, "Near Railway Station, Peshawar", "ریلوے اسٹیشن پشاور", 34.0045, 71.5510),
+            PeshawarLocation("gulbahar_peshawar", "Gulbahar, Peshawar", "گلبہار پشاور", 0.65f, 0.51f, "G.T. Road, Peshawar", "جی ٹی روڈ پشاور", 34.0032, 71.5765),
+            PeshawarLocation("hashtnagri_peshawar", "Hashtnagri Gate, Peshawar", "ہشت نگری پشاور", 0.63f, 0.48f, "G.T. Road, Peshawar", "جی ٹی روڈ پشاور", 34.0088, 71.5695),
+            PeshawarLocation("faqirabad_peshawar", "Faqirabad, Peshawar", "فقیر آباد پشاور", 0.61f, 0.46f, "Dalazak Road, Peshawar", "دلزاک روڈ پشاور", 34.0145, 71.5620),
+            PeshawarLocation("tehkal_peshawar", "Tehkal Bala / Payan, Peshawar", "تہکال پشاور", 0.42f, 0.50f, "University Road, Peshawar", "یونیورسٹی روڈ پشاور", 34.0018, 71.5030),
+            PeshawarLocation("peshawar_airport", "Bacha Khan International Airport, Peshawar", "باچا خان انٹرنیشنل ایئرپورٹ پشاور", 0.49f, 0.56f, "Airport Road, Peshawar", "ایئرپورٹ روڈ پشاور", 33.9939, 71.5147),
+            PeshawarLocation("haji_camp", "Haji Camp Bus Terminal, Peshawar", "حاجی کیمپ اڈہ پشاور", 0.68f, 0.50f, "G.T. Road, Peshawar", "جی ٹی روڈ پشاور", 34.0055, 71.5890),
+            PeshawarLocation("ring_road_peshawar", "Ring Road, Peshawar", "رنگ روڈ پشاور", 0.55f, 0.62f, "South Ring Road, Peshawar", "رنگ روڈ پشاور", 33.9780, 71.5420),
+            PeshawarLocation("warsak_road", "Warsak Road, Peshawar", "ورسک روڈ پشاور", 0.48f, 0.38f, "Warsak Road, Peshawar", "ورسک روڈ پشاور", 34.0350, 71.5210),
+            PeshawarLocation("charsadda_road", "Charsadda Road, Peshawar", "چارسدہ روڈ پشاور", 0.60f, 0.39f, "Charsadda Road, Peshawar", "چارسدہ روڈ پشاور", 34.0310, 71.5610),
+            PeshawarLocation("kohat_road", "Kohat Road, Peshawar", "کوہاٹ روڈ پشاور", 0.56f, 0.64f, "Kohat Road, Peshawar", "کوہاٹ روڈ پشاور", 33.9720, 71.5450),
+            PeshawarLocation("mardan_city", "Mardan City Center, KPK", "مردان شہر", 0.78f, 0.28f, "Bank Road / College Chowk, Mardan", "بینک روڈ مردان", 34.1986, 72.0404),
+            PeshawarLocation("swat_mingora", "Mingora, Swat, KPK", "مینگورہ سوات", 0.85f, 0.12f, "Nishat Chowk, Mingora, Swat", "نشاط چوک مینگورہ سوات", 34.7717, 72.3602),
+            PeshawarLocation("abbottabad_city", "Abbottabad City, KPK", "ایبٹ آباد", 0.92f, 0.25f, "Mansehra Road, Abbottabad", "مانسہرہ روڈ ایبٹ آباد", 34.1688, 73.2215),
+            PeshawarLocation("nowshera_city", "Nowshera Cantt, KPK", "نوشہرہ کینٹ", 0.74f, 0.46f, "G.T. Road, Nowshera", "جی ٹی روڈ نوشہرہ", 34.0153, 71.9747),
+            PeshawarLocation("swabi_city", "Swabi City, KPK", "صوابی", 0.82f, 0.36f, "Mardan-Swabi Road, Swabi", "صوابی", 34.1202, 72.4698),
+            PeshawarLocation("kohat_city", "Kohat City, KPK", "کوہاٹ", 0.52f, 0.78f, "Bannu Road, Kohat", "بنوں روڈ کوہاٹ", 33.5889, 71.4414),
+            PeshawarLocation("bannu_city", "Bannu City, KPK", "بنوں", 0.45f, 0.88f, "Railway Road, Bannu", "ریلوے روڈ بنوں", 32.9889, 70.6056),
+            PeshawarLocation("dikhan_city", "Dera Ismail Khan, KPK", "ڈیرہ اسماعیل خان", 0.38f, 0.96f, "Circular Road, D.I. Khan", "سرکلر روڈ ڈیرہ اسماعیل خان", 31.8626, 70.9019)
+        )
+        return master.filter {
+            it.nameEn.lowercase().contains(q) || it.nameUr.contains(query.trim()) || it.landmarkEn.lowercase().contains(q)
+        }.take(limit)
     }
+}
