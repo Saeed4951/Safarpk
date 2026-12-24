@@ -358,7 +358,7 @@ fun AuthScreen(
                             context = context,
                             credentialManager = credentialManager,
                             scope = scope,
-                            onAuthSuccess = { isLoading = false; onAuthenticated(formatPkPhone(phone), selectedRole) }, onAuthError = { _ -> com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously(); isLoading = false; onAuthenticated(formatPkPhone(phone), selectedRole) }, onAuthCancelled = { com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously(); isLoading = false; onAuthenticated(formatPkPhone(phone), selectedRole) })
+                            onAuthSuccess = { isLoading = false; onAuthenticated(formatPkPhone(phone), selectedRole) }, onAuthError = { _ -> com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener { task -> isLoading = false; if (task.isSuccessful) onAuthenticated(formatPkPhone(phone), selectedRole) else errorMsg = task.exception?.localizedMessage ?: "Login failed" } }, onAuthCancelled = { com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener { task -> isLoading = false; if (task.isSuccessful) onAuthenticated(formatPkPhone(phone), selectedRole) else errorMsg = task.exception?.localizedMessage ?: "Login failed" } })
                     },
                     enabled = !isLoading,
                     modifier = Modifier
