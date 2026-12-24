@@ -339,4 +339,3 @@ object NominatimGeocodingClient {
 private fun searchKpkMaster(q: String): List<PeshawarLocation> {
         return emptyList()
     }
-}
