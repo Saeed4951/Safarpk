@@ -346,6 +346,22 @@ fun AuthScreen(
                         val trimmedPhone = phone.trim()
                         if (trimmedPhone.isNotEmpty() && !com.example.model.isValidPkMobilePhone(trimmedPhone)) {
                             com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener { onAuthAuthenticated(formatPkPhone(phone), selectedRole) }
+                                    },
+                                    onAuthError = { msg ->
+                                isLoading = false
+                                errorMsg = if (strings.isUrdu) {
+                                    "گوگل سائن اِن میں مسئلہ آیا: $msg"
+                                } else {
+                                    msg
+                                }
+                            },
+                            onAuthCancelled = {
+                                isLoading = false
+                                errorMsg = if (strings.isUrdu) {
+                                    "سائن اِن منسوخ ہوا۔ جاری رکھنے کے لیے Google اکاؤنٹ منتخب کریں۔"
+                                } else {
+                                    "Sign-in was cancelled. Please select a Google account to continue."
+                                }
                             }
                         )
                     },
