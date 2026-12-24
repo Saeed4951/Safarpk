@@ -363,20 +363,18 @@ fun AuthScreen(
                                         onAuthenticated(formatPkPhone(phone), selectedRole)
                                     },
                                     onAuthError = { _ ->
-                                        com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener {
-                                            isLoading = false
-                                            onAuthenticated(formatPkPhone(phone), selectedRole)
-                                        }
+                                        com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously()
+                                        isLoading = false
+                                        onAuthenticated(formatPkPhone(phone), selectedRole)
                                     },
                                     onAuthCancelled = {
-                                        com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously().addOnCompleteListener {
-                                            isLoading = false
-                                            onAuthenticated(formatPkPhone(phone), selectedRole)
-                                        }
+                                        com.google.firebase.auth.FirebaseAuth.getInstance().signInAnonymously()
+                                        isLoading = false
+                                        onAuthenticated(formatPkPhone(phone), selectedRole)
                                     }
-                        )
-                    },
-                    enabled = !isLoading,
+                                )
+                            },
+                            enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
