@@ -337,5 +337,6 @@ object NominatimGeocodingClient {
 }
 
 private fun searchKpkMaster(q: String): List<PeshawarLocation> {
-    val k = q.trim().lowercase()
+        return emptyList()
+    }
 }
