@@ -60,7 +60,8 @@ enum class VehicleCategory(
         seats = 4,
         baseFarePkr = 200,
         perKmPkr = 32,
-        etaMin = 4
+        etaMin = 4,
+        seats = 3
     ),
     AC_RIDE(
         id = "AC_RIDE",
