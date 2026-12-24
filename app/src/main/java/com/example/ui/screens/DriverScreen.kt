@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import com.example.service.DriverLocationService
+import com.example.service.DriverLocationService
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.location.Location
@@ -172,6 +173,7 @@ fun DriverScreen(
 
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
+    LaunchedEffect(activeDriver?.isOnline, activeDriver?.isBlocked) { if (activeDriver?.isOnline == true && !activeDriver.isBlocked) DriverLocationService.start(context) else DriverLocationService.stop(context) }
     LaunchedEffect(activeDriver?.isOnline, activeDriver?.isBlocked) { if (activeDriver?.isOnline == true && !activeDriver.isBlocked) DriverLocationService.start(context) else DriverLocationService.stop(context) }
     if (activeDriver == null) {
         LazyColumn(
