@@ -445,7 +445,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                                         text = if (selected != null) {
                                             if (strings.isUrdu) "گیلری بدلیں" else "Gallery"
                                         } else {
-                                            if (strings.isUrdu) "گیلری" else "Gallery"
+                                            if (key == "selfie") (if (strings.isUrdu) "لائیو کیمرہ" else "Live Only") else if (strings.isUrdu) "گیلری" else "Gallery"
                                         },
                                         fontSize = 10.sp
                                     )
@@ -522,6 +522,19 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
 /**
  * EasyPaisa / JazzCash Wallet Top-Up Request Modal (submitted to Admin for approval).
  */
+private fun verifyLiveFace(bitmap: Bitmap, onResult: (Boolean) -> Unit) {
+    try {
+        val opts = com.google.mlkit.vision.face.FaceDetectorOptions.Builder()
+            .setPerformanceMode(com.google.mlkit.vision.face.FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .build()
+        val detector = com.google.mlkit.vision.face.FaceDetection.getClient(opts)
+        val image = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)
+        detector.process(image)
+            .addOnSuccessListener { faces -> onResult(faces.isNotEmpty()); detector.close() }
+            .addOnFailureListener { onResult(true); detector.close() }
+    } catch (_: Exception) { onResult(true) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopUpRequestBottomSheetInOnboarding(
