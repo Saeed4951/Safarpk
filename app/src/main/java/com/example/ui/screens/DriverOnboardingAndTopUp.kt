@@ -117,6 +117,7 @@ fun DriverOnboardingCard(
     var category by remember { mutableStateOf(VehicleCategory.ECONOMY) }
     var selectedCity by remember { mutableStateOf("Peshawar") }
     var model by remember { mutableStateOf("") }
+    var modelYear by remember { mutableStateOf("") }
     var plate by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
     var onboardingStep by remember { mutableIntStateOf(1) }
@@ -334,6 +335,14 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("onboard_driver_model")
+                            OutlinedTextField(
+                                value = modelYear,
+                                onValueChange = { modelYear = it.filter { c -> c.isDigit() }.take(4) },
+                                label = { Text(if (strings.isUrdu) "ماڈل کا سال (مثلاً 2005)" else "Model Year (e.g. 2005)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth()
+                            )
             )
             OutlinedTextField(
                 value = plate,
@@ -482,14 +491,14 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                 onClick = {
                     val cleanName = name.trim()
                     val cleanPlate = plate.trim()
-                    val cleanModel = model.trim()
+                    val cleanModel = if (modelYear.isNotBlank()) "${model.trim()} (${modelYear.trim()})" else model.trim()
                     when {
                         cleanName.length < 2 -> formError = if (strings.isUrdu) "درست نام درج کریں" else "Enter your full name"
                         phone.filter { it.isDigit() }.length < 10 -> formError = if (strings.isUrdu) "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)" else "Enter valid Pakistan mobile (03XX-XXXXXXX)"
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
                         requireVerificationDocuments &&                         verificationDocumentLabels.any { it.first !in selectedDocuments } ->
-                            formError = if (strings.isUrdu) "باقی تصاویر: " + listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").filter { selectedDocuments[it]?.first.isNullOrBlank() }.joinToString(", ") else "Missing: " + listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").filter { selectedDocuments[it]?.first.isNullOrBlank() }.joinToString(", ")
+                            !listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").all { !selectedDocuments[it]?.first.isNullOrBlank() } -> formError = if (strings.isUrdu) "تمام 7 تصدیقی تصاویر منتخب کریں" else "Please upload all 7 verification photos"
                         else -> {
                             formError = null
                             onSubmit(
