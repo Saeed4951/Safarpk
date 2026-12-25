@@ -162,7 +162,7 @@ object NominatimGeocodingClient {
         return withContext(Dispatchers.IO) {
             try {
                 // First attempt: biased to current city/district if user didn't name one
-                val remotePlaces = queryNominatim(biasedQuery).ifEmpty {
+                val remotePlaces = queryGooglePlaces(biasedQuery).ifEmpty { queryNominatim(biasedQuery) }.ifEmpty {
                     // Fallback: retry UNBIASED across ALL of Pakistan (villages/hamlets in Kurram, Hangu, KPK, etc.)
                     if (biasedQuery != query) queryNominatim(query) else emptyList()
                 }
@@ -370,6 +370,14 @@ object NominatimGeocodingClient {
             PeshawarLocation("abbottabad_city", "Abbottabad City, KPK", "ایبٹ آباد", 0.92f, 0.25f, "Mansehra Road, Abbottabad", "مانسہرہ روڈ ایبٹ آباد", 34.1688, 73.2215),
             PeshawarLocation("nowshera_city", "Nowshera Cantt, KPK", "نوشہرہ کینٹ", 0.74f, 0.46f, "G.T. Road, Nowshera", "جی ٹی روڈ نوشہرہ", 34.0153, 71.9747),
             PeshawarLocation("swabi_city", "Swabi City, KPK", "صوابی", 0.82f, 0.36f, "Mardan-Swabi Road, Swabi", "صوابی", 34.1202, 72.4698),
+            PeshawarLocation("mardan_sheikh_maltoon", "Sheikh Maltoon Town, Mardan", "شیخ ملتون ٹاؤن، مردان", 0.5f, 0.5f, "Sheikh Maltoon Town, Mardan", "شیخ ملتون ٹاؤن، مردان", 34.1682, 72.0258),
+            PeshawarLocation("mardan_college_chowk", "College Chowk, Mardan", "کالج چوک، مردان", 0.5f, 0.5f, "College Chowk, Mardan", "کالج چوک، مردان", 34.1986, 72.0404),
+            PeshawarLocation("mardan_awkum", "Abdul Wali Khan University (AWKUM), Mardan", "عبدالولی خان یونیورسٹی، مردان", 0.5f, 0.5f, "Garden Campus, Mardan", "گارڈن کیمپس، مردان", 34.1932, 72.0945),
+            PeshawarLocation("mardan_mmc", "Mardan Medical Complex (MMC)", "مردان میڈیکل کمپلیکس", 0.5f, 0.5f, "Sheikh Maltoon Road, Mardan", "شیخ ملتون روڈ، مردان", 34.1788, 72.0332),
+            PeshawarLocation("mardan_takht_bhai", "Takht Bhai Bazar, Mardan", "تخت بھائی بازار، مردان", 0.5f, 0.5f, "Malakand Road, Takht Bhai", "مالاکنڈ روڈ، تخت بھائی", 34.2833, 71.9417),
+            PeshawarLocation("mardan_katlang", "Katlang Bazar, Mardan", "کاٹلنگ بازار، مردان", 0.5f, 0.5f, "Katlang Road, Mardan", "کاٹلنگ روڈ، مردان", 34.3547, 72.0711),
+            PeshawarLocation("mardan_baghdada", "Baghdada Bazar, Mardan", "بغدادہ بازار، مردان", 0.5f, 0.5f, "Baghdada, Mardan", "بغدادہ، مردان", 34.2055, 72.0315),
+            PeshawarLocation("mardan_par_hoti", "Par Hoti, Mardan", "پار ہوتی، مردان", 0.5f, 0.5f, "Par Hoti, Mardan", "پار ہوتی، مردان", 34.1905, 72.0540),
             PeshawarLocation("kohat_city", "Kohat City, KPK", "کوہاٹ", 0.52f, 0.78f, "Bannu Road, Kohat", "بنوں روڈ کوہاٹ", 33.5889, 71.4414),
             PeshawarLocation("bannu_city", "Bannu City, KPK", "بنوں", 0.45f, 0.88f, "Railway Road, Bannu", "ریلوے روڈ بنوں", 32.9889, 70.6056),
             PeshawarLocation("dikhan_city", "Dera Ismail Khan, KPK", "ڈیرہ اسماعیل خان", 0.38f, 0.96f, "Circular Road, D.I. Khan", "سرکلر روڈ ڈیرہ اسماعیل خان", 31.8626, 70.9019)
