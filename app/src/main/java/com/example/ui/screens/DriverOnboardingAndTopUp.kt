@@ -376,7 +376,24 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                 style = MaterialTheme.typography.bodySmall,
                 color = SafarEmeraldVibrant
             )
-            verificationDocumentLabels.forEach { (key, label) ->
+            val kycDocs = if (strings.isUrdu) listOf(
+                            "selfie" to "ڈرائیور کی لائیو سیلفی",
+                            "car_photo" to "اصل گاڑی کی واضح تصویر",
+                            "cnic_front" to "شناختی کارڈ (سامنے سے)",
+                            "cnic_back" to "شناختی کارڈ (پیچھے سے)",
+                            "license_front" to "ڈرائیونگ لائسنس (سامنے سے)",
+                            "license_back" to "ڈرائیونگ لائسنس (پیچھے سے)",
+                            "registration" to "گاڑی کے کاغذات / رجسٹریشن"
+                        ) else listOf(
+                            "selfie" to "Driver Live Selfie",
+                            "car_photo" to "Original Car Picture",
+                            "cnic_front" to "CNIC Front Picture",
+                            "cnic_back" to "CNIC Back Picture",
+                            "license_front" to "Driver License Front",
+                            "license_back" to "Driver License Back",
+                            "registration" to "Car Registration Picture"
+                        )
+                        kycDocs.forEach { (key, label) ->
                 val selected = selectedDocuments[key]
                 Surface(
                     shape = RoundedCornerShape(12.dp),

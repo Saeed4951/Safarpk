@@ -262,10 +262,7 @@ fun AuthScreen(
                 // Optional Pakistani phone number saved to user's Firestore profile after Google Sign-In
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { raw ->
-                        phone = normalizePkPhoneLocal(raw)
-                        errorMsg = null
-                    },
+                    onValueChange = { raw -> phone = raw.filter { c -> c.isDigit() }.take(11) },
                     label = {
                         Text(
                             if (strings.isUrdu) "موبائل نمبر (اختیاری)" else "Mobile Number (Optional)"
