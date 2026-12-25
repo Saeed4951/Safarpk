@@ -404,7 +404,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             Text(
                                 text = if (selected != null) {
                                     if (strings.isUrdu) "تصویر شامل ہے" else "Photo added"
@@ -570,7 +570,7 @@ fun TopUpRequestBottomSheetInOnboarding(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = SafarEmeraldVibrant)
                 Text(strings.topUpWallet, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
             }

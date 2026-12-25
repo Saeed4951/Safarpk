@@ -1228,7 +1228,7 @@ fun AdminScreen(
                 )
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = normalizePkPhoneLocal(it) },
+                    onValueChange = { phone = it.filter { c -> c.isDigit() }.take(11) },
                     label = { Text(strings.phoneLabel) },
                     prefix = {
                         Text(
