@@ -228,7 +228,7 @@ fun DriverOnboardingCard(
             )
             OutlinedTextField(
                 value = phone,
-                onValueChange = { phone = normalizePkPhoneLocal(it) },
+                onValueChange = { phone = it.filter { c -> c.isDigit() }.take(11) },
                 label = { Text(strings.phoneLabel) },
                 prefix = { Text("+92 ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
                 singleLine = true,
