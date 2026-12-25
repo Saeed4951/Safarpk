@@ -489,7 +489,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
                         requireVerificationDocuments &&                         verificationDocumentLabels.any { it.first !in selectedDocuments } ->
-                            formError = if (strings.isUrdu) "باقی تصاویر: " + listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").filter { uploadedDocuments[it].isNullOrBlank() }.joinToString(", ") else "Missing: " + listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").filter { uploadedDocuments[it].isNullOrBlank() }.joinToString(", ")
+                            formError = if (strings.isUrdu) "باقی تصاویر: " + listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").filter { documents[it].isNullOrBlank() }.joinToString(", ") else "Missing: " + listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").filter { documents[it].isNullOrBlank() }.joinToString(", ")
                         else -> {
                             formError = null
                             onSubmit(
