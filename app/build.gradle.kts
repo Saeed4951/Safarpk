@@ -1,6 +1,7 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
+    id("com.google.firebase.crashlytics")
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
@@ -83,6 +84,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+    implementation("com.google.firebase:firebase-crashlytics-ktx:19.2.1")
     implementation("com.google.mlkit:face-detection:16.1.7")
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
