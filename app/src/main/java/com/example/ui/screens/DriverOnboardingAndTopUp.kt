@@ -505,7 +505,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                                 DriverVerificationDocuments(
                                     driverPhotoBase64 = selectedDocuments["selfie"]?.first.orEmpty(),
                                     cnicPhotoBase64 = selectedDocuments["cnic_front"]?.first.orEmpty(),
-                                    carRegistrationPhotoBase64 = (selectedDocuments["car_photo"]?.second.orEmpty().ifBlank { selectedDocuments["car_photo"]?.first.orEmpty() }).ifBlank { selectedDocuments["registration"]?.first.orEmpty() },
+                                    carRegistrationPhotoBase64 = selectedDocuments["car_photo"]?.first.orEmpty().ifBlank { selectedDocuments["registration"]?.first.orEmpty() },
                                     licensePhotoBase64 = selectedDocuments["license_front"]?.first.orEmpty()
                                 )
                             )
