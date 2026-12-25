@@ -132,6 +132,28 @@ object NominatimGeocodingClient {
      * Live search via OpenStreetMap Nominatim across ALL of Pakistan (`countrycodes=pk`).
      * Biases queries toward `biasCityName` only when the user hasn't typed a city name yet.
      */
+    private fun queryGooglePlaces(query: String): List<PeshawarLocation> {
+        val key = GoogleDirectionsHelper.apiKey.trim()
+        if (key.isEmpty()) return emptyList()
+        return try {
+            val url = "https://googleapis.com" + java.net.URLEncoder.encode("$query, Khyber Pakhtunkhwa, Pakistan", "UTF-8") + "&region=pk&key=$key"
+            val req = okhttp3.Request.Builder().url(url).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val arr = org.json.JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return emptyList()
+                val out = mutableListOf<PeshawarLocation>()
+                for (i in 0 until minOf(arr.length(), 8)) {
+                    val item = arr.getJSONObject(i)
+                    val name = item.optString("name").ifBlank { continue }
+                    val addr = item.optString("formatted_address").ifBlank { "KPK, Pakistan" }
+                    val loc = item.optJSONObject("geometry")?.optJSONObject("location") ?: continue
+                    out.add(PeshawarLocation("gp_${i}_${name.hashCode()}", name, name, 0.5f, 0.5f, addr, addr, loc.optDouble("lat"), loc.optDouble("lng")))
+                }
+                out
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
     suspend fun searchPakistan(
         rawQuery: String,
         biasCityName: String? = "Peshawar"
