@@ -162,7 +162,7 @@ object NominatimGeocodingClient {
         return withContext(Dispatchers.IO) {
             try {
                 // First attempt: biased to current city/district if user didn't name one
-                val remotePlaces = queryGooglePlaces(biasedQuery).ifEmpty { queryNominatim(biasedQuery) }.ifEmpty {
+                val gp = queryGooglePlaces(biasedQuery); val remotePlaces = if (gp.isNotEmpty()) gp else queryNominatim(biasedQuery).ifEmpty {
                     // Fallback: retry UNBIASED across ALL of Pakistan (villages/hamlets in Kurram, Hangu, KPK, etc.)
                     if (biasedQuery != query) queryNominatim(query) else emptyList()
                 }
