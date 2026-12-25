@@ -383,11 +383,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (selected != null) {
                             Image(
                                 bitmap = selected.second,
@@ -403,7 +399,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                                 modifier = Modifier.padding(14.dp).size(24.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
                             Text(
                                 text = if (selected != null) {
