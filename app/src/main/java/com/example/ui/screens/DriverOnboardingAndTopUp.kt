@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
