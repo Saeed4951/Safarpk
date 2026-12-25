@@ -489,7 +489,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
                         requireVerificationDocuments &&                         verificationDocumentLabels.any { it.first !in selectedDocuments } ->
-                            val missing = kycDocs.filter { uploadedDocuments[it.first].isNullOrBlank() }.joinToString(", ") { it.second }; formError = if (strings.isUrdu) "یہ تصاویر باقی ہیں: $missing" else "Missing: $missing"
+                            formError = if (strings.isUrdu) "تمام 7 تصدیقی تصاویر منتخب کریں" else "Please upload all 7 verification documents"
                         else -> {
                             formError = null
                             onSubmit(
