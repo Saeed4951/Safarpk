@@ -489,7 +489,6 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                         phone.filter { it.isDigit() }.length < 10 -> formError = if (strings.isUrdu) "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)" else "Enter valid Pakistan mobile (03XX-XXXXXXX)"
                         cleanModel.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا ماڈل درج کریں" else "Enter vehicle model & color"
                         cleanPlate.length < 2 -> formError = if (strings.isUrdu) "گاڑی کا نمبر پلیٹ درج کریں" else "Enter vehicle plate number"
-                        requireVerificationDocuments &&                         verificationDocumentLabels.any { it.first !in selectedDocuments } ->
                             listOf("selfie","car_photo","cnic_front","cnic_back","license_front","license_back","registration").any { selectedDocuments[it]?.first.isNullOrBlank() } -> formError = if (strings.isUrdu) "تمام 7 تصدیقی تصاویر منتخب کریں" else "Please upload all 7 verification photos"
                         else -> {
                             formError = null
