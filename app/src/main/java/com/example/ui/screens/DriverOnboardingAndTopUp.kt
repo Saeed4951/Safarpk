@@ -335,14 +335,6 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("onboard_driver_model")
-                            OutlinedTextField(
-                                value = modelYear,
-                                onValueChange = { modelYear = it.filter { c -> c.isDigit() }.take(4) },
-                                label = { Text(if (strings.isUrdu) "ماڈل کا سال (مثلاً 2005)" else "Model Year (e.g. 2005)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
             )
             OutlinedTextField(
                 value = plate,
