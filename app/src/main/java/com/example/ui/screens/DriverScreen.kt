@@ -151,7 +151,6 @@ fun DriverScreen(
     bgModeEnabled: Boolean = true,
     floatingBubbleEnabled: Boolean = true,
     onToggleBgMode: (Boolean) -> Unit = {
-    BackHandler(enabled = true) { /* Stay locked in Driver Mode; use explicit Switch button */ }},
     onToggleFloatingBubble: (Boolean) -> Unit = {},
     onRetryNetwork: () -> Unit = {},
     onToggleOnline: (DriverEntity, Boolean) -> Unit,
