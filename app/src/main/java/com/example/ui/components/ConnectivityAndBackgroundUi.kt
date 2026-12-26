@@ -1,4 +1,6 @@
 package com.example.ui.components
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
 
 import android.content.Context
 import android.content.Intent

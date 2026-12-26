@@ -570,7 +570,7 @@ class FirestoreSafarRepository(
                         ?: snap.getString("selfieBase64").orEmpty(),
                     cnicPhotoBase64 = snap.getString("cnicPhoto")
                         ?: snap.getString("cnicFrontBase64").orEmpty(),
-                    carRegistrationPhotoBase64 = snap.getString("carRegistrationPhoto")
+                    carRegistrationPhotoBase64 = ((snap.get("verificationDocuments") as? Map<*, *>)?.get("car_photo") as? String)?.takeIf { it.isNotBlank() } ?: snap.getString("carRegistrationPhoto")
                         ?: snap.getString("vehiclePhotoBase64").orEmpty(),
                     licensePhotoBase64 = snap.getString("licensePhoto")
                         ?: snap.getString("drivingLicenseBase64").orEmpty()
