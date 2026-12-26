@@ -1,3 +1,4 @@
+import androidx.activity.compose.BackHandler
 package com.example.ui.screens
 
 import android.Manifest
@@ -8,7 +9,6 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -150,7 +150,7 @@ fun DriverScreen(
     connectionState: NetworkConnectionState = NetworkConnectionState.ONLINE,
     bgModeEnabled: Boolean = true,
     floatingBubbleEnabled: Boolean = true,
-    onToggleBgMode: (Boolean) -> Unit = {
+    onToggleBgMode: (Boolean) -> Unit = {},
     onToggleFloatingBubble: (Boolean) -> Unit = {},
     onRetryNetwork: () -> Unit = {},
     onToggleOnline: (DriverEntity, Boolean) -> Unit,
@@ -168,6 +168,8 @@ fun DriverScreen(
     onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    BackHandler(enabled = true) { }
+
     val context = LocalContext.current
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
