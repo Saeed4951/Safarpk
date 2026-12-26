@@ -37,7 +37,8 @@ data class DriverEntity(
     val avatarKey: String,
     val city: String = "Peshawar",
     val freeIntracityLeft: Int = 10,
-    val freeCityToCityLeft: Int = 3
+    val freeCityToCityLeft: Int = 3,
+    val carPhotoBase64: String = ""
 )
 
 @Entity(tableName = "rides")
