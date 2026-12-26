@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 
 import android.Manifest
@@ -629,7 +631,7 @@ fun DriverScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Surface(shape = RoundedCornerShape(6.dp), color = SafarLime) {
                                             Text(
-                                                text = (Regex("\\((19|20)\\d{2}\\)").find(activeDriver.vehicleModel)?.groupValues?.get(0)?.trim("()") ?: activeDriver.vehicleYear.toString()),
+                                                text = (Regex("\\((19|20)\\d{2}\\)").find(activeDriver.vehicleModel)?.groupValues?.get(0)?.trim('(', ')') ?: activeDriver.vehicleYear.toString()),
                                                 color = SafarLimeInk,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,
