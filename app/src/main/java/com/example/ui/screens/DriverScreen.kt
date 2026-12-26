@@ -619,7 +619,7 @@ fun DriverScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                run { val b64 = activeDriver.carPhotoBase64.substringAfter(","); val bmp = remember(b64) { try { if (b64.isNotBlank()) Base64.decode(b64, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } else null } catch (_: Exception) { null } }; if (bmp != null) { Image(bitmap = bmp.asImageBitmap(), contentDescription = "Car Photo", contentScale = ContentScale.Crop, modifier = Modifier.width(104.dp).height(62.dp).clip(RoundedCornerShape(10.dp))) } else { VehicleIllustration(category = VehicleCategory.fromId(activeDriver.vehicleCategory), width = 104.dp, height = 62.dp, cornerRadius = 10.dp) } }
+                                run { val b64 = activeDriver.carPhotoBase64.substringAfter(","); val bmp = remember(b64) { try { if (b64.isNotBlank()) Base64.decode(b64, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 4 }) } else null } catch (_: Exception) { null } }; if (bmp != null) { Image(bitmap = bmp.asImageBitmap(), contentDescription = "Car Photo", contentScale = ContentScale.Crop, modifier = Modifier.width(104.dp).height(62.dp).clip(RoundedCornerShape(10.dp))) } else { VehicleIllustration(category = VehicleCategory.fromId(activeDriver.vehicleCategory), width = 104.dp, height = 62.dp, cornerRadius = 10.dp) } }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = activeDriver.vehicleModel,

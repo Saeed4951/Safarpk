@@ -567,7 +567,8 @@ class SafarRepository(private val dao: SafarDao) {
         category: VehicleCategory,
         model: String,
         year: Int,
-        plate: String
+        plate: String,
+        carPhotoBase64: String = ""
     ) {
         dao.insertDriver(
             DriverEntity(
@@ -584,7 +585,8 @@ class SafarRepository(private val dao: SafarDao) {
                 isOnline = true,
                 isApproved = true,
                 isBlocked = false,
-                avatarKey = if ((name.length % 2) == 0) "avatar_2" else "avatar_1"
+                avatarKey = if ((name.length % 2) == 0) "avatar_2" else "avatar_1",
+                carPhotoBase64 = carPhotoBase64
             )
         )
     }
