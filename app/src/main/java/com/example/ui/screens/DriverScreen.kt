@@ -658,13 +658,13 @@ fun DriverScreen(
                         Surface(onClick = { showChangeCarDialog = true }, shape = RoundedCornerShape(14.dp), color = Color(0xFF0D47A1), shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Rounded.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
             Column {
                 Text("Change Car / Photo & City", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 Text("گاڑی، تصویر اور شہر تبدیل کریں", color = Color(0xFFBBDEFB), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
-        Icon(Icons.Rounded.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 if (showChangeCarDialog) {
