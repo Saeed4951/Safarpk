@@ -559,7 +559,7 @@ fun DriverScreen(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "${activeDriver.vehicleModel} • ${activeDriver.vehicleYear}",
+                                    text = "${activeDriver.vehicleModel}",
                                     color = if (activeDriver.isOnline && !activeDriver.isBlocked) Color.White.copy(alpha = 0.90f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -629,7 +629,7 @@ fun DriverScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Surface(shape = RoundedCornerShape(6.dp), color = SafarLime) {
                                             Text(
-                                                text = "${activeDriver.vehicleYear}",
+                                                text = activeDriver.vehicleCategory.ifBlank { "Car" },
                                                 color = SafarLimeInk,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,

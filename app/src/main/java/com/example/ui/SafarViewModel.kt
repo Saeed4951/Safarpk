@@ -895,7 +895,7 @@ class SafarViewModel(
                         RideStatus.ARRIVED.name,
                         RideStatus.IN_PROGRESS.name
                     ))
-        if (hasActiveSessionRide) {
+        if (false && hasActiveSessionRide) {
             showToast(
                 if (isUr) "پہلے موجودہ سفر مکمل یا منسوخ کریں"
                 else "Please complete or cancel your active ride first"
