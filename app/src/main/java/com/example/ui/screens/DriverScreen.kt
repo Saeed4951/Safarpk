@@ -305,8 +305,8 @@ fun DriverScreen(
     // Sound + top banner + system alert when a NEW matching OPEN ride arrives in driver's city (or intercity)
     val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
     var initializedRideSnapshot by remember(activeDriver.id) { mutableStateOf(false) }
-    val matchingOpenRideIds = remember(openRides, activeDriver.vehicleCategory, activeDriver.city) {
-        val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
+    val matchingOpenRideIds = remember(openRides, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), activeDriver.city) {
+        val driverCat = VehicleCategory.fromId((localCarCatOverride.ifBlank { activeDriver.vehicleCategory }))
         openRides.filter {
             driverCat.matchesCategoryId(it.vehicleCategory) &&
                 com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
@@ -381,13 +381,13 @@ fun DriverScreen(
             modifier = modifier
         )
     } else {
-        val displayedOpenRides = remember(openRides, requestFilter, activeDriver.vehicleCategory, activeDriver.city) {
+        val displayedOpenRides = remember(openRides, requestFilter, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), activeDriver.city) {
             val cityScoped = openRides.filter {
                 com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
             }
             when (requestFilter) {
                 "MY_VEHICLE" -> {
-                    val driverCat = VehicleCategory.fromId(activeDriver.vehicleCategory)
+                    val driverCat = VehicleCategory.fromId((localCarCatOverride.ifBlank { activeDriver.vehicleCategory }))
                     cityScoped.filter { driverCat.matchesCategoryId(it.vehicleCategory) }
                 }
                 "INTERCITY" -> openRides.filter { it.isCityToCity }
@@ -566,7 +566,7 @@ fun DriverScreen(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "${activeDriver.vehicleModel}",
+                                    text = "${(localCarModelOverride.ifBlank { activeDriver.vehicleModel })}",
                                     color = if (activeDriver.isOnline && !activeDriver.isBlocked) Color.White.copy(alpha = 0.90f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -619,10 +619,10 @@ fun DriverScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                run { val b64 = activeDriver.carPhotoBase64.substringAfter(","); val bmp = remember(b64) { try { if (b64.isNotBlank()) Base64.decode(b64, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 4 }) } else null } catch (_: Exception) { null } }; if (bmp != null) { Image(bitmap = bmp.asImageBitmap(), contentDescription = "Car Photo", contentScale = ContentScale.Crop, modifier = Modifier.width(104.dp).height(62.dp).clip(RoundedCornerShape(10.dp))) } else { VehicleIllustration(category = VehicleCategory.fromId(activeDriver.vehicleCategory), width = 104.dp, height = 62.dp, cornerRadius = 10.dp) } }
+                                run { val b64 = (localCarPhotoOverride.ifBlank { activeDriver.carPhotoBase64 }).substringAfter(","); val bmp = remember(b64) { try { if (b64.isNotBlank()) Base64.decode(b64, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 4 }) } else null } catch (_: Exception) { null } }; if (bmp != null) { Image(bitmap = bmp.asImageBitmap(), contentDescription = "Car Photo", contentScale = ContentScale.Crop, modifier = Modifier.width(104.dp).height(62.dp).clip(RoundedCornerShape(10.dp))) } else { VehicleIllustration(category = VehicleCategory.fromId((localCarCatOverride.ifBlank { activeDriver.vehicleCategory })), width = 104.dp, height = 62.dp, cornerRadius = 10.dp) } }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = activeDriver.vehicleModel,
+                                        text = (localCarModelOverride.ifBlank { activeDriver.vehicleModel }),
                                         color = if (activeDriver.isOnline && !activeDriver.isBlocked) Color.White else MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 13.sp
@@ -631,7 +631,7 @@ fun DriverScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Surface(shape = RoundedCornerShape(6.dp), color = SafarLime) {
                                             Text(
-                                                text = (Regex("\\((19|20)\\d{2}\\)").find(activeDriver.vehicleModel)?.groupValues?.get(0)?.trim('(', ')') ?: activeDriver.vehicleYear.toString()),
+                                                text = (Regex("\\((19|20)\\d{2}\\)").find((localCarModelOverride.ifBlank { activeDriver.vehicleModel }))?.groupValues?.get(0)?.trim('(', ')') ?: activeDriver.vehicleYear.toString()),
                                                 color = SafarLimeInk,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -639,7 +639,7 @@ fun DriverScreen(
                                             )
                                         }
                                         Text(
-                                            text = activeDriver.vehiclePlate,
+                                            text = (localCarPlateOverride.ifBlank { activeDriver.vehiclePlate }),
                                             color = if (activeDriver.isOnline && !activeDriver.isBlocked) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
