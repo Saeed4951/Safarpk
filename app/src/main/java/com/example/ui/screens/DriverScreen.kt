@@ -179,7 +179,7 @@ fun DriverScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(enabled = true) { }
-    val carPrefs = remember { androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("safar_driver_car_prefs", android.content.Context.MODE_PRIVATE) }; var showChangeCarDialog by remember { mutableStateOf(false) }; var cityToCityLockedMode by remember { mutableStateOf(false) }; var localCarPhotoOverride by remember { mutableStateOf(carPrefs.getString("car_photo", "") ?: "") }; var localCarModelOverride by remember { mutableStateOf(carPrefs.getString("car_model", "") ?: "") }; var localCarPlateOverride by remember { mutableStateOf(carPrefs.getString("car_plate", "") ?: "") }; var localCarCatOverride by remember { mutableStateOf(carPrefs.getString("car_cat", "") ?: "") }; var localDriverCityOverride by remember { mutableStateOf(carPrefs.getString("car_city", "") ?: "") }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current; val carPrefs = remember { appCtx.getSharedPreferences("safar_driver_car_prefs", android.content.Context.MODE_PRIVATE) }; var showChangeCarDialog by remember { mutableStateOf(false) }; var cityToCityLockedMode by remember { mutableStateOf(false) }; var localCarPhotoOverride by remember { mutableStateOf(carPrefs.getString("car_photo", "") ?: "") }; var localCarModelOverride by remember { mutableStateOf(carPrefs.getString("car_model", "") ?: "") }; var localCarPlateOverride by remember { mutableStateOf(carPrefs.getString("car_plate", "") ?: "") }; var localCarCatOverride by remember { mutableStateOf(carPrefs.getString("car_cat", "") ?: "") }; var localDriverCityOverride by remember { mutableStateOf(carPrefs.getString("car_city", "") ?: "") }
 
     val context = LocalContext.current
 
@@ -658,13 +658,13 @@ fun DriverScreen(
                         Surface(onClick = { showChangeCarDialog = true }, shape = RoundedCornerShape(14.dp), color = Color(0xFF0D47A1), shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Rounded.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
             Column {
                 Text("Change Car / Photo & City", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 Text("گاڑی، تصویر اور شہر تبدیل کریں", color = Color(0xFFBBDEFB), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
-        Icon(Icons.Rounded.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 if (showChangeCarDialog) {
