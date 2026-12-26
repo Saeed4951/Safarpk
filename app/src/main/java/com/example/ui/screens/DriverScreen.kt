@@ -1,4 +1,8 @@
 package com.example.ui.screens
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.Image
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -176,6 +180,11 @@ fun DriverScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(enabled = true) { }
+    var showChangeCarDialog by remember { mutableStateOf(false) }
+    var localCarPhotoOverride by remember { mutableStateOf("") }
+    var localCarModelOverride by remember { mutableStateOf("") }
+    var localCarPlateOverride by remember { mutableStateOf("") }
+    var localCarCatOverride by remember { mutableStateOf("") }
 
     val context = LocalContext.current
 
