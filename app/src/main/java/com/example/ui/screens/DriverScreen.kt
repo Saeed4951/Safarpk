@@ -629,7 +629,7 @@ fun DriverScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Surface(shape = RoundedCornerShape(6.dp), color = SafarLime) {
                                             Text(
-                                                text = activeDriver.vehicleCategory.ifBlank { "Car" },
+                                                text = (Regex("\\((19|20)\\d{2}\\)").find(activeDriver.vehicleModel)?.groupValues?.get(0)?.trim("()") ?: activeDriver.vehicleYear.toString()),
                                                 color = SafarLimeInk,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -723,12 +723,7 @@ fun DriverScreen(
                             )
                         } else if (!activeDriver.isApproved) {
                             Spacer(Modifier.height(10.dp))
-                            AlertBanner(
-                                text = if (strings.isUrdu) "ایڈمن منظوری کے منتظر" else "Pending Admin Approval",
-                                icon = Icons.Rounded.Warning,
-                                containerColor = SafarAmber.copy(alpha = 0.18f),
-                                contentColor = Color(0xFF92400E)
-                            )
+                            val pulseTrans = androidx.compose.animation.core.rememberInfiniteTransition(label = "pendingPulse"); val pulseScale by pulseTrans.animateFloat(initialValue = 0.97f, targetValue = 1.03f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(animation = androidx.compose.animation.core.tween(650), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse), label = "scale"); Surface(modifier = Modifier.fillMaxWidth().graphicsLayer(scaleX = pulseScale, scaleY = pulseScale), shape = RoundedCornerShape(14.dp), color = Color(0xFFD84315), shadowElevation = 6.dp) { Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)); Column(modifier = Modifier.weight(1f)) { Text("Pending Admin Approval", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp); Text("ایڈمن کی منظوری کا انتظار ہے", color = Color(0xFFFFF3E0), fontWeight = FontWeight.Bold, fontSize = 15.sp) } } }
                         } else if (isLowWallet) {
                             Spacer(Modifier.height(10.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
