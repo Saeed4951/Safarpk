@@ -179,11 +179,11 @@ fun DriverScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(enabled = true) { }
-    var showChangeCarDialog by remember { mutableStateOf(false) }
-    var localCarPhotoOverride by remember { mutableStateOf("") }
-    var localCarModelOverride by remember { mutableStateOf("") }
-    var localCarPlateOverride by remember { mutableStateOf("") }
-    var localCarCatOverride by remember { mutableStateOf("") }
+    val carPrefs = remember { context.getSharedPreferences("safar_driver_car_prefs", android.content.Context.MODE_PRIVATE) }; var showChangeCarDialog by remember { mutableStateOf(false) }; var cityToCityLockedMode by remember { mutableStateOf(false) }
+    var localCarPhotoOverride by remember { mutableStateOf(carPrefs.getString("car_photo_${activeDriver.id}", "") ?: "") }
+    var localCarModelOverride by remember { mutableStateOf(carPrefs.getString("car_model_${activeDriver.id}", "") ?: "") }
+    var localCarPlateOverride by remember { mutableStateOf(carPrefs.getString("car_plate_${activeDriver.id}", "") ?: "") }
+    var localCarCatOverride by remember { mutableStateOf(carPrefs.getString("car_cat_${activeDriver.id}", "") ?: "") }; var localDriverCityOverride by remember { mutableStateOf(carPrefs.getString("car_city_${activeDriver.id}", "") ?: "") }
 
     val context = LocalContext.current
 
@@ -313,11 +313,11 @@ fun DriverScreen(
     // Sound + top banner + system alert when a NEW matching OPEN ride arrives in driver's city (or intercity)
     val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
     var initializedRideSnapshot by remember(activeDriver.id) { mutableStateOf(false) }
-    val matchingOpenRideIds = remember(openRides, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), activeDriver.city) {
+    val matchingOpenRideIds = remember(openRides, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), (localDriverCityOverride.ifBlank { activeDriver.city })) {
         val driverCat = VehicleCategory.fromId((localCarCatOverride.ifBlank { activeDriver.vehicleCategory }))
         openRides.filter {
             driverCat.matchesCategoryId(it.vehicleCategory) &&
-                com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
+                (if (cityToCityLockedMode) it.isCityToCity else !it.isCityToCity) && com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, (localDriverCityOverride.ifBlank { activeDriver.city }))
         }.map { it.id }
     }
     LaunchedEffect(matchingOpenRideIds, canReceiveRides, activeDriver.isOnline) {
@@ -389,9 +389,9 @@ fun DriverScreen(
             modifier = modifier
         )
     } else {
-        val displayedOpenRides = remember(openRides, requestFilter, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), activeDriver.city) {
+        val displayedOpenRides = remember(openRides, requestFilter, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), (localDriverCityOverride.ifBlank { activeDriver.city })) {
             val cityScoped = openRides.filter {
-                com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, activeDriver.city)
+                (if (cityToCityLockedMode) it.isCityToCity else !it.isCityToCity) && com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, (localDriverCityOverride.ifBlank { activeDriver.city }))
             }
             when (requestFilter) {
                 "MY_VEHICLE" -> {
@@ -659,7 +659,91 @@ fun DriverScreen(
 
                         Spacer(Modifier.height(10.dp))
                         // Motivating Free Launch Trial Counter Banner
-                        Surface(
+                        Surface(onClick = { showChangeCarDialog = true }, shape = RoundedCornerShape(14.dp), color = Color(0xFF0D47A1), shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            Column {
+                Text("Change Car / Photo & City", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                Text("گاڑی، تصویر اور شہر تبدیل کریں", color = Color(0xFFBBDEFB), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+        Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+if (showChangeCarDialog) {
+    var editCity by remember { mutableStateOf(localDriverCityOverride.ifBlank { activeDriver.city }) }
+    var editCat by remember { mutableStateOf(localCarCatOverride.ifBlank { activeDriver.vehicleCategory }) }
+    var editModel by remember { mutableStateOf(localCarModelOverride.ifBlank { activeDriver.vehicleModel }) }
+    var editYear by remember { mutableStateOf("") }
+    var editPlate by remember { mutableStateOf(localCarPlateOverride.ifBlank { activeDriver.vehiclePlate }) }
+    var editPhoto by remember { mutableStateOf(localCarPhotoOverride.ifBlank { activeDriver.carPhotoBase64 }) }
+    val pickCarImg = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null) {
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })
+                    if (bmp != null) {
+                        val out = ByteArrayOutputStream()
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+                        editPhoto = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { showChangeCarDialog = false },
+        title = { Text("Change Car • گاڑی تبدیل کریں", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Profile, rating & wallet stay 100% safe", fontSize = 11.sp, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("ECONOMY" to "Mini", "AC_RIDE" to "Comfort", "PREMIUM" to "City", "BIKE" to "Bike", "RICKSHAW" to "Auto").forEach { (cid, clabel) ->
+                        FilterChip(selected = editCat == cid, onClick = { editCat = cid }, label = { Text(clabel, fontSize = 10.sp) })
+                    }
+                }
+                OutlinedTextField(value = editCity, onValueChange = { editCity = it }, label = { Text("City • شہر") }, singleLine = true)
+                OutlinedTextField(value = editModel, onValueChange = { editModel = it }, label = { Text("Car Model") }, singleLine = true)
+                OutlinedTextField(value = editYear, onValueChange = { editYear = it.filter { c -> c.isDigit() }.take(4) }, label = { Text("Model Year") }, singleLine = true)
+                OutlinedTextField(value = editPlate, onValueChange = { editPlate = it.uppercase() }, label = { Text("Plate Number") }, singleLine = true)
+                Button(onClick = { pickCarImg.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (editPhoto.isNotBlank()) "Original Car Photo Selected ✅" else "Upload Original Car Photo 📷")
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val finalModel = if (editYear.isNotBlank()) "${editModel.substringBefore(" (").trim()} (${editYear.trim()})" else editModel.trim()
+                val ed = carPrefs.edit()
+                if (editCity.isNotBlank()) { localDriverCityOverride = editCity.trim(); ed.putString("car_city_${activeDriver.id}", localDriverCityOverride) }
+                localCarCatOverride = editCat; ed.putString("car_cat_${activeDriver.id}", editCat)
+                if (finalModel.isNotBlank()) { localCarModelOverride = finalModel; ed.putString("car_model_${activeDriver.id}", finalModel) }
+                if (editPlate.isNotBlank()) { localCarPlateOverride = editPlate.trim(); ed.putString("car_plate_${activeDriver.id}", localCarPlateOverride) }
+                if (editPhoto.isNotBlank()) { localCarPhotoOverride = editPhoto; ed.putString("car_photo_${activeDriver.id}", editPhoto) }
+                ed.apply()
+                showChangeCarDialog = false
+            }) { Text("Save • محفوظ کریں") }
+        },
+        dismissButton = { TextButton(onClick = { showChangeCarDialog = false }) { Text("Cancel") } }
+    )
+}
+Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Button(onClick = { cityToCityLockedMode = false }, colors = ButtonDefaults.buttonColors(containerColor = if (!cityToCityLockedMode) Color(0xFF1B5E20) else Color(0xFFE0E0E0), contentColor = if (!cityToCityLockedMode) Color.White else Color.Black), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Local Orders", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+            Text("مقامی آرڈرز", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+    }
+    Button(onClick = { cityToCityLockedMode = true }, colors = ButtonDefaults.buttonColors(containerColor = if (cityToCityLockedMode) Color(0xFF0D47A1) else Color(0xFFE0E0E0), contentColor = if (cityToCityLockedMode) Color.White else Color.Black), shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("City to City Orders", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+            Text("شہر سے شہر آرڈرز", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+    }
+}
+Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (hasAnyFreeTrial) SafarLime.copy(alpha = 0.22f)
                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
