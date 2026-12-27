@@ -264,7 +264,6 @@ fun AuthScreen(
                             value = fullNameInput,
                             onValueChange = { fullNameInput = it },
                             label = { Text("Full Name • پورا نام") },
-                            placeholder = { Text("e.g. Saeed Ur Rehman") },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().testTag("full_name_input")
