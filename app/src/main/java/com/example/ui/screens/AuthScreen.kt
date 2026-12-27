@@ -261,6 +261,16 @@ fun AuthScreen(
 
                 // Optional Pakistani phone number saved to user's Firestore profile after Google Sign-In
                 OutlinedTextField(
+                            value = fullNameInput,
+                            onValueChange = { fullNameInput = it },
+                            label = { Text("Full Name • پورا نام") },
+                            placeholder = { Text("e.g. Saeed Ur Rehman") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("full_name_input")
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
                     value = phone,
                     onValueChange = { raw -> phone = raw.filter { c -> c.isDigit() }.take(11) },
                     label = {
