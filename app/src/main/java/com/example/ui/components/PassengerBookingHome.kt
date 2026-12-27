@@ -1049,7 +1049,7 @@ fun InDrivePassengerBookingHome(
                                         onClick = { onAdjustFare(-fareStep) },
                                         shape = RoundedCornerShape(12.dp),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
-                                        modifier = Modifier.height(46.dp).testTag("fare_decrease_button"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        modifier = Modifier.height(46.dp).testTag("fare_decrease_button")
                                     ) {
                                         Text("−$fareStep", color = SafarRed, fontWeight = FontWeight.ExtraBold)
                                     }
@@ -1069,7 +1069,7 @@ fun InDrivePassengerBookingHome(
                                         onClick = { onAdjustFare(fareStep) },
                                         shape = RoundedCornerShape(12.dp),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
-                                        modifier = Modifier.height(46.dp).testTag("fare_increase_button"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        modifier = Modifier.height(46.dp).testTag("fare_increase_button")
                                     ) {
                                         Text("+$fareStep", color = SafarEmeraldVibrant, fontWeight = FontWeight.ExtraBold)
                                     }
