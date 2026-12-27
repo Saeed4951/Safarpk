@@ -86,6 +86,7 @@ fun AuthScreen(
     onToggleLanguage: () -> Unit,
     onAuthenticated: (phone: String, role: AppRole) -> Unit
 ) {
+    var fullNameInput by remember { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
