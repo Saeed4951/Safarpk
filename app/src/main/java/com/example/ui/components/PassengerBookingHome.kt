@@ -128,7 +128,7 @@ import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import com.example.ui.theme.SafarSky
-import com.example.ui.components.SAFARPK_SUPPORT_EMAIL
+import com.example.ui.components.DRIVOPK_SUPPORT_EMAIL
 
 private val INDRIVE_CARD_ORDER = VehicleCategory.primaryCategories
 
@@ -1770,7 +1770,7 @@ fun InDrivePassengerBookingHome(
                                     showModeMenu = false
                                     val emailIntent = Intent(
                                         Intent.ACTION_SENDTO,
-                                        Uri.parse("mailto:$SAFARPK_SUPPORT_EMAIL")
+                                        Uri.parse("mailto:$DRIVOPK_SUPPORT_EMAIL")
                                     )
                                     if (emailIntent.resolveActivity(menuContext.packageManager) != null) {
                                         menuContext.startActivity(emailIntent)

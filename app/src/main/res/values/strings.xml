@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">SafarPK</string>
-    <string name="cd_peshawar_banner">SafarPK Peshawar ride-hailing illustration</string>
+    <string name="app_name">DrivoPK</string>
+    <string name="cd_peshawar_banner">DrivoPK Peshawar ride-hailing illustration</string>
     <string name="cd_city_to_city_banner">City-to-City motorway travel car illustration</string>
     <string name="cd_driver_avatar">Driver profile photo</string>
     <string name="cd_peshawar_map">Interactive Peshawar ride-hailing map</string>
@@ -14,9 +14,9 @@
     <string name="notif_channel_rides_name">Ride &amp; Bid Alerts</string>
     <string name="notif_channel_rides_desc">Real-time notifications for new passenger ride requests and driver fare offers.</string>
     <string name="notif_channel_bg_name">Background Active Mode</string>
-    <string name="notif_channel_bg_desc">Keeps SafarPK connected when you switch apps or lose mobile signal temporarily.</string>
+    <string name="notif_channel_bg_desc">Keeps DrivoPK connected when you switch apps or lose mobile signal temporarily.</string>
     <string name="bg_notif_action_stop">Stop</string>
-    <string name="cd_floating_bubble">SafarPK floating shortcut. Tap to open app, drag to move.</string>
+    <string name="cd_floating_bubble">DrivoPK floating shortcut. Tap to open app, drag to move.</string>
     <string name="cd_retry_connection">Retry internet connection now</string>
     <string name="support_whatsapp_number" translatable="false"></string>
 </resources>

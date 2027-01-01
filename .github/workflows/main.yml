@@ -1,4 +1,4 @@
-name: Build SafarPK APK
+name: Build DrivoPK APK
 on: [push]
 jobs:
   build:
@@ -14,5 +14,5 @@ jobs:
       - run: ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: SafarPK-App
+          name: DrivoPK-App
           path: app/build/outputs/apk/debug/app-debug.apk

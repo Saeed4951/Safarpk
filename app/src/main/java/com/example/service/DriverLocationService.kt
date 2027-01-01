@@ -18,13 +18,13 @@ class DriverLocationService : Service(), LocationListener {
         super.onCreate()
         lm = getSystemService(LOCATION_SERVICE) as? LocationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            getSystemService(NotificationManager::class.java)?.createNotificationChannel(NotificationChannel("GPS_CH", "SafarPK GPS", NotificationManager.IMPORTANCE_LOW))
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(NotificationChannel("GPS_CH", "DrivoPK GPS", NotificationManager.IMPORTANCE_LOW))
         }
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "STOP") { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(this, "GPS_CH").setContentTitle("SafarPK Driver Online").setContentText("Live GPS active").setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentIntent(pi).setOngoing(true).build()
+        val n = NotificationCompat.Builder(this, "GPS_CH").setContentTitle("DrivoPK Driver Online").setContentText("Live GPS active").setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentIntent(pi).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(4951, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(4951, n)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             runCatching { lm?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 4000L, 3f, this, Looper.getMainLooper()) }

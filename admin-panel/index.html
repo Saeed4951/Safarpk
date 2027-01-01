@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>SafarPK Admin</title>
+  <title>DrivoPK Admin</title>
   <style>
     :root {
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -120,13 +120,13 @@
 </head>
 <body>
   <header id="topbar" class="topbar hidden">
-    <div class="brand"><div class="brand-mark">S</div><span>SafarPK <span style="font-weight:500;color:#c6d9cf">Admin</span></span></div>
+    <div class="brand"><div class="brand-mark">D</div><span>DrivoPK <span style="font-weight:500;color:#c6d9cf">Admin</span></span></div>
     <div class="user-box"><span id="user-email"></span><button id="signout" class="btn ghost">Sign out</button></div>
   </header>
 
   <section id="signin">
     <div class="card">
-      <div class="brand" style="color:var(--green-dark)"><div class="brand-mark">S</div><span>SafarPK Admin</span></div>
+      <div class="brand" style="color:var(--green-dark)"><div class="brand-mark">D</div><span>DrivoPK Admin</span></div>
       <h1 style="margin-top:24px">Operations dashboard</h1>
       <p class="subtle">Sign in with an authorized, verified admin account to view live rides and manage driver applications.</p>
       <div id="signin-notice" class="notice hidden" style="margin-top:16px"></div>
@@ -334,7 +334,7 @@
           $("signin").classList.remove("hidden");
           $("dashboard").classList.add("hidden");
           $("topbar").classList.add("hidden");
-          $("signin-notice").textContent = "This account is not authorized as a SafarPK administrator.";
+          $("signin-notice").textContent = "This account is not authorized as a DrivoPK administrator.";
           $("signin-notice").classList.add("error");
           $("signin-notice").classList.remove("hidden");
           return;

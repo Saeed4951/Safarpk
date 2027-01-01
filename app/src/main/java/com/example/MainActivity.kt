@@ -105,7 +105,7 @@ import com.example.ui.util.RideAlertHelper
 import com.example.ui.util.rememberNetworkConnectionState
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
-import com.example.ui.theme.SafarPKTheme
+import com.example.ui.theme.DrivoPKTheme
 import com.example.ui.theme.SafarRed
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -119,13 +119,13 @@ class MainActivity : ComponentActivity() {
         LocalMapCache.init(applicationContext)
         enableEdgeToEdge()
         setContent {
-            SafarPKRoot()
+            DrivoPKRoot()
         }
     }
 }
 
 @Composable
-fun SafarPKRoot() {
+fun DrivoPKRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -183,7 +183,7 @@ fun SafarPKRoot() {
     if (user == null) {
         val isUrdu = authLanguage == "ur"
         val authStrings = if (isUrdu) UrduStrings else EnglishStrings
-        SafarPKTheme(isUrdu = isUrdu, darkTheme = false) {
+        DrivoPKTheme(isUrdu = isUrdu, darkTheme = false) {
             Crossfade(
                 targetState = false,
                 animationSpec = tween(durationMillis = 260),
@@ -344,7 +344,7 @@ private fun AuthenticatedSafarApp(
     val shouldKeepAliveInBg = bgModeEnabled && (isDriverCurrentlyOnline || hasActiveTrip)
     val bubbleBadgeCount = if (session.currentRole == AppRole.DRIVER) openRideCount else pendingBidCount
 
-    // Automatically run background service + floating screen icon when switching away from SafarPK,
+    // Automatically run background service + floating screen icon when switching away from DrivoPK,
     // and hide the bubble immediately when returning to the app.
     DisposableEffect(
         lifecycleOwner,
@@ -360,10 +360,10 @@ private fun AuthenticatedSafarApp(
                 Lifecycle.Event.ON_STOP -> {
                     if (shouldKeepAliveInBg) {
                         val title = when {
-                            hasActiveTrip && isUrdu -> "سفر پی کے • فعال سفر جاری ہے"
-                            hasActiveTrip -> "SafarPK • Active Trip Running"
-                            isUrdu -> "سفر پی کے • ڈرائیور آن لائن"
-                            else -> "SafarPK • Driver Online"
+                            hasActiveTrip && isUrdu -> "DrivoPK • فعال سفر جاری ہے"
+                            hasActiveTrip -> "DrivoPK • Active Trip Running"
+                            isUrdu -> "DrivoPK • ڈرائیور آن لائن"
+                            else -> "DrivoPK • Driver Online"
                         }
                         val subtitle = when {
                             hasActiveTrip && isUrdu -> "واپس آنے کے لیے آئیکن یا نوٹیفکیشن پر ٹیپ کریں"
@@ -420,7 +420,7 @@ private fun AuthenticatedSafarApp(
         }
     }
 
-    SafarPKTheme(
+    DrivoPKTheme(
         isUrdu = isUrdu,
         darkTheme = darkTheme || session.currentRole == AppRole.DRIVER
     ) {

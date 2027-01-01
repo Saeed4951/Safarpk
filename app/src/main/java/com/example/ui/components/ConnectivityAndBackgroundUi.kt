@@ -176,8 +176,8 @@ fun SignalStatusBanner(
 }
 
 /**
- * Compact settings card allowing drivers (and passengers on active trips) to keep SafarPK
- * alive in the background and show a small draggable SafarPK floating icon on screen
+ * Compact settings card allowing drivers (and passengers on active trips) to keep DrivoPK
+ * alive in the background and show a small draggable DrivoPK floating icon on screen
  * when switching to WhatsApp, Maps, or the phone home screen.
  */
 @Composable
@@ -352,7 +352,7 @@ fun BackgroundAndBubbleCard(
                             if (strings.isUrdu) {
                                 "اجازت فعال ہے • دوسری ایپ کھولنے پر چھوٹا ببل نظر آئے گا"
                             } else {
-                                "Allowed • Small SafarPK bubble appears when you switch apps"
+                                "Allowed • Small DrivoPK bubble appears when you switch apps"
                             }
                         } else {
                             if (strings.isUrdu) {
@@ -464,16 +464,16 @@ fun BackgroundAndBubbleCard(
             onDismissRequest = { showOverlayDialog = false },
             title = {
                 Text(
-                    text = if (strings.isUrdu) "فلوٹنگ آئیکن کی اجازت" else "Enable Floating SafarPK Icon",
+                    text = if (strings.isUrdu) "فلوٹنگ آئیکن کی اجازت" else "Enable Floating DrivoPK Icon",
                     fontWeight = FontWeight.ExtraBold
                 )
             },
             text = {
                 Text(
                     text = if (strings.isUrdu) {
-                        "جب آپ ڈرائیور آن لائن یا سفر کے دوران WhatsApp یا دوسری ایپ کھولتے ہیں، تو اسکرین پر SafarPK کا ایک چھوٹا گول آئیکن کھل جاتا ہے۔ اسے دبا کر فوراً واپس آ سکتے ہیں۔ اگلی سیٹنگ میں 'SafarPK' کے سامنے اجازت آن کر دیں۔"
+                        "جب آپ ڈرائیور آن لائن یا سفر کے دوران WhatsApp یا دوسری ایپ کھولتے ہیں، تو اسکرین پر DrivoPK کا ایک چھوٹا گول آئیکن کھل جاتا ہے۔ اسے دبا کر فوراً واپس آ سکتے ہیں۔ اگلی سیٹنگ میں 'DrivoPK' کے سامنے اجازت آن کر دیں۔"
                     } else {
-                        "When you switch to WhatsApp, Maps, or another app while online or on a trip, a small draggable SafarPK icon stays on your screen so you can tap back in one second. Turn on 'Allow display over other apps' for SafarPK in Settings."
+                        "When you switch to WhatsApp, Maps, or another app while online or on a trip, a small draggable DrivoPK icon stays on your screen so you can tap back in one second. Turn on 'Allow display over other apps' for DrivoPK in Settings."
                     },
                     fontSize = 13.sp,
                     lineHeight = 19.sp

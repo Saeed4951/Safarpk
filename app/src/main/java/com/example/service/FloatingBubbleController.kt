@@ -22,11 +22,11 @@ import com.example.R
 import kotlin.math.abs
 
 /**
- * Displays a compact draggable floating SafarPK shortcut bubble over other apps when the
+ * Displays a compact draggable floating DrivoPK shortcut bubble over other apps when the
  * user switches screens while Driver Online or an Active Ride is running.
  * - Requires user-approved SYSTEM_ALERT_WINDOW overlay permission.
  * - Never steals keyboard focus (FLAG_NOT_FOCUSABLE).
- * - Tapping returns immediately to SafarPK; dragging snaps cleanly to the nearest screen edge.
+ * - Tapping returns immediately to DrivoPK; dragging snaps cleanly to the nearest screen edge.
  */
 class FloatingBubbleController(private val context: Context) {
 
@@ -61,7 +61,7 @@ class FloatingBubbleController(private val context: Context) {
             clipToPadding = false
         }
 
-        // Main circular green SafarPK bubble button with white border
+        // Main circular green DrivoPK bubble button with white border
         val circleBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.parseColor("#0B5D3B"))

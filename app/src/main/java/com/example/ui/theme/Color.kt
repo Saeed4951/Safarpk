@@ -2,7 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// SafarPK Brand Palette — Pakistani Emerald & inDrive-inspired Electric Lime
+// DrivoPK Brand Palette — Pakistani Emerald & inDrive-inspired Electric Lime
 val SafarEmerald = Color(0xFF14532D)
 val SafarEmeraldLight = Color(0xFF166534)
 val SafarEmeraldVibrant = Color(0xFF059669)

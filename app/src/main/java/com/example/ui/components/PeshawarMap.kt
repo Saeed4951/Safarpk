@@ -123,7 +123,7 @@ fun PeshawarInteractiveMap(
         val osmdroidBase = File(context.cacheDir, "osmdroid").apply { mkdirs() }
         val osmdroidTiles = File(osmdroidBase, "tiles").apply { mkdirs() }
         Configuration.getInstance().apply {
-            userAgentValue = "SafarPK/1.0"
+            userAgentValue = "DrivoPK/1.0"
             osmdroidBasePath = osmdroidBase
             osmdroidTileCache = osmdroidTiles
             tileFileSystemCacheMaxBytes = if (isLowRam) 8L * 1024L * 1024L else 16L * 1024L * 1024L

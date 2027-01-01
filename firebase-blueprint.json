@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated SafarPK user profile and personal UI preferences.",
+      "description": "Authenticated DrivoPK user profile and personal UI preferences.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner Firebase Auth UID." },

@@ -225,7 +225,7 @@ fun AdminScreen(
                         onClick = {
                             val approvedCount = drivers.count { it.isApproved && !it.isBlocked }
                             val report = buildString {
-                                appendLine("SafarPK Admin Report")
+                                appendLine("DrivoPK Admin Report")
                                 appendLine("Active Rides: $activeRidesCount")
                                 appendLine("Completed Rides: $completedCount")
                                 appendLine("Total Commission: Rs $totalRevenue ($commissionPercent%)")

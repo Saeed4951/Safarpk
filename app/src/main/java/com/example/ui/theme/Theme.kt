@@ -75,7 +75,7 @@ val SafarShapes = Shapes(
 )
 
 @Composable
-fun SafarPKTheme(
+fun DrivoPKTheme(
     isUrdu: Boolean = false,
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit

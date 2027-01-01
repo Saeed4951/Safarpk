@@ -213,7 +213,7 @@ data class AppStrings(
 
 val EnglishStrings = AppStrings(
     isUrdu = false,
-    appName = "SafarPK",
+    appName = "DrivoPK",
     tagline = "Fair Fares Across Pakistan",
     langToggleLabel = "اردو",
     welcomeTitle = "Your Ride, Your Fare",
@@ -413,7 +413,7 @@ val EnglishStrings = AppStrings(
 
 val UrduStrings = AppStrings(
     isUrdu = true,
-    appName = "سفر پی کے",
+    appName = "DrivoPK",
     tagline = "پاکستان بھر میں مناسب کرایہ",
     langToggleLabel = "EN",
     welcomeTitle = "آپ کا سفر، آپ کا کرایہ",

@@ -125,7 +125,7 @@ fun AuthScreen(
             ?: formatPkPhone(phone)
         val resolvedName = fullNameInput.trim()
             .ifBlank { FirebaseAuth.getInstance().currentUser?.displayName.orEmpty() }
-            .ifBlank { "SafarPK User" }
+            .ifBlank { "DrivoPK User" }
         val firebaseUser = FirebaseAuth.getInstance().currentUser
 
         try {
@@ -302,7 +302,7 @@ fun AuthScreen(
     val title = when (step) {
         AuthStep.PHONE -> if (strings.isUrdu) "اپنا فون نمبر درج کریں" else "Enter your phone number"
         AuthStep.CODE -> if (strings.isUrdu) "تصدیقی کوڈ درج کریں" else "Enter verification code"
-        AuthStep.NAME -> if (strings.isUrdu) "SafarPK میں خوش آمدید! اپنا تعارف کروائیں" else "Welcome to SafarPK! Please introduce yourself"
+        AuthStep.NAME -> if (strings.isUrdu) "DrivoPK میں خوش آمدید! اپنا تعارف کروائیں" else "Welcome to DrivoPK! Please introduce yourself"
         AuthStep.LOCATION -> if (strings.isUrdu) "اپنی لوکیشن آن کریں" else "Turn your location on"
         AuthStep.ROLE -> if (strings.isUrdu) "آپ مسافر ہیں یا ڈرائیور؟" else "Are you a passenger or a driver?"
     }
@@ -345,12 +345,12 @@ fun AuthScreen(
         Spacer(Modifier.height(38.dp))
         Image(
             painter = painterResource(R.mipmap.ic_launcher),
-            contentDescription = if (strings.isUrdu) "SafarPK لوگو" else "SafarPK logo",
+            contentDescription = if (strings.isUrdu) "DrivoPK لوگو" else "DrivoPK logo",
             modifier = Modifier.size(82.dp).clip(RoundedCornerShape(22.dp))
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "SafarPK",
+            text = "DrivoPK",
             color = SafarEmerald,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.ExtraBold
@@ -466,7 +466,7 @@ fun AuthScreen(
                     }
                     AuthStep.ROLE -> {
                         Text(
-                            if (strings.isUrdu) "آپ SafarPK کیسے استعمال کرنا چاہیں گے؟" else "Choose how you want to use SafarPK.",
+                            if (strings.isUrdu) "آپ DrivoPK کیسے استعمال کرنا چاہیں گے؟" else "Choose how you want to use DrivoPK.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         listOf(

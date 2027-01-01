@@ -132,7 +132,7 @@ object OsrmRoutingClient {
             val url = "$OSRM_BASE/${pickup.lon},${pickup.lat};${dropoff.lon},${dropoff.lat}?overview=full&geometries=geojson&alternatives=true"
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SafarPK-Android/1.0 (https://safarpk.app)")
+                .header("User-Agent", "DrivoPK-Android/1.0")
                 .get()
                 .build()
             try {

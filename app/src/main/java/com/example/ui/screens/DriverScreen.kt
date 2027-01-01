@@ -1619,12 +1619,12 @@ private fun AssignedTripCard(
                 OutlinedButton(
                     onClick = {
                         val tripDetails = buildString {
-                            appendLine("SafarPK Live Trip")
+                            appendLine("DrivoPK Live Trip")
                             appendLine("Passenger: ${ride.passengerName}")
                             appendLine("Route: ${ride.pickupArea} → ${ride.dropoffArea}")
                             append("Fare: ${strings.pkrPrefix} $fare")
                         }
-                        if (!shareLiveTripText(context, "SafarPK Live Trip", tripDetails)) {
+                        if (!shareLiveTripText(context, "DrivoPK Live Trip", tripDetails)) {
                             clipboard.setText(AnnotatedString(tripDetails))
                             tripShareHint = strings.tripSharedMsg
                         }

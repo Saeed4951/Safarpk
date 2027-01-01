@@ -771,7 +771,7 @@ fun PassengerScreen(
             "\nPickup Pin: https://www.openstreetmap.org/?mlat=${draft.pickup.lat}&mlon=${draft.pickup.lon}#map=16/${draft.pickup.lat}/${draft.pickup.lon}"
         } else ""
         val liveTripShareText = buildString {
-            append("SafarPK Live Trip Alert\n")
+            append("DrivoPK Live Trip Alert\n")
             append("Driver: ${activeRide.acceptedDriverName ?: "Driver"}")
             if (!activeRide.acceptedDriverPlate.isNullOrBlank()) append(" (${activeRide.acceptedDriverPlate})")
             append("\n")
@@ -842,7 +842,7 @@ fun PassengerScreen(
                         onClick = {
                             val shared = shareLiveTripText(
                                 context = context,
-                                subject = if (strings.isUrdu) "SafarPK لائیو سفر کی تفصیل" else "SafarPK Live Trip Details",
+                                subject = if (strings.isUrdu) "DrivoPK لائیو سفر کی تفصیل" else "DrivoPK Live Trip Details",
                                 text = sosFullText
                             )
                             if (!shared) {
@@ -2833,7 +2833,7 @@ private fun ActiveRideTrackingCard(
                 OutlinedButton(
                     onClick = {
                         val tripDetails = buildString {
-                            appendLine("SafarPK Live Trip")
+                            appendLine("DrivoPK Live Trip")
                             appendLine("Driver: ${ride.acceptedDriverName ?: "Driver"}")
                             appendLine("Vehicle: ${ride.acceptedDriverModel.orEmpty()}")
                             appendLine("Plate: ${ride.acceptedDriverPlate.orEmpty()}")
@@ -2843,7 +2843,7 @@ private fun ActiveRideTrackingCard(
                             appendLine("Status: $statusText")
                             append("Fare: ${strings.pkrPrefix} ${ride.acceptedFarePkr ?: ride.offeredFarePkr}")
                         }
-                        if (!shareLiveTripText(context, "SafarPK Live Trip Details", tripDetails)) {
+                        if (!shareLiveTripText(context, "DrivoPK Live Trip Details", tripDetails)) {
                             clipboard.setText(AnnotatedString(tripDetails))
                             contactHint = strings.tripSharedMsg
                         }
@@ -3405,7 +3405,7 @@ private fun PassengerHistoryTab(
                             val historyPhone = ride.acceptedDriverPhone
                                 ?: drivers.firstOrNull { it.id == ride.acceptedDriverId }?.phone
                             val summary = buildString {
-                                appendLine("SafarPK Receipt #${ride.id}")
+                                appendLine("DrivoPK Receipt #${ride.id}")
                                 appendLine("Route: $routeText")
                                 appendLine("Driver: ${ride.acceptedDriverName ?: "N/A"}")
                                 if (!historyPhone.isNullOrBlank()) appendLine("WhatsApp: $historyPhone")

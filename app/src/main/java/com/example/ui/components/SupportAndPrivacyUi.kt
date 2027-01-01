@@ -44,10 +44,10 @@ import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import java.net.URLEncoder
 
-const val SAFARPK_SUPPORT_EMAIL = "saeedlkurram@gmail.com"
+const val DRIVOPK_SUPPORT_EMAIL = "saeedlkurram@gmail.com"
 
 /**
- * Opens WhatsApp Customer Support with a pre-filled SafarPK message.
+ * Opens WhatsApp Customer Support with a pre-filled DrivoPK message.
  * Uses `support_whatsapp_number` from strings.xml if configured (digits only, e.g. 923001234567),
  * otherwise lets the user send the message via WhatsApp chooser cleanly.
  */
@@ -56,9 +56,9 @@ fun openWhatsAppSupport(context: Context, isUrdu: Boolean) {
         context.getString(R.string.support_whatsapp_number).filter { it.isDigit() }
     }.getOrDefault("")
     val msg = if (isUrdu) {
-        "السلام علیکم SafarPK سپورٹ! مجھے اپنی رائیڈ / اکاؤنٹ کے بارے میں مدد درکار ہے۔"
+        "السلام علیکم DrivoPK سپورٹ! مجھے اپنی رائیڈ / اکاؤنٹ کے بارے میں مدد درکار ہے۔"
     } else {
-        "Assalam-o-Alaikum SafarPK Support! I need help with my ride or account."
+        "Assalam-o-Alaikum DrivoPK Support! I need help with my ride or account."
     }
     val encoded = URLEncoder.encode(msg, "UTF-8")
     val url = if (rawNumber.length >= 10) {
@@ -73,7 +73,7 @@ fun openWhatsAppSupport(context: Context, isUrdu: Boolean) {
         Toast.makeText(
             context,
             if (isUrdu) "WhatsApp دستیاب نہیں ہے • ای میل سے رابطہ کریں"
-            else "WhatsApp not installed — please email $SAFARPK_SUPPORT_EMAIL",
+            else "WhatsApp not installed — please email $DRIVOPK_SUPPORT_EMAIL",
             Toast.LENGTH_LONG
         ).show()
     }
@@ -81,8 +81,8 @@ fun openWhatsAppSupport(context: Context, isUrdu: Boolean) {
 
 fun openSupportEmail(context: Context) {
     val intent = Intent(Intent.ACTION_SENDTO).apply {
-        data = Uri.parse("mailto:$SAFARPK_SUPPORT_EMAIL")
-        putExtra(Intent.EXTRA_SUBJECT, "SafarPK Support Request")
+        data = Uri.parse("mailto:$DRIVOPK_SUPPORT_EMAIL")
+        putExtra(Intent.EXTRA_SUBJECT, "DrivoPK Support Request")
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
     runCatching { context.startActivity(intent) }
@@ -109,7 +109,7 @@ fun PrivacyPolicyDialog(
         },
         title = {
             Text(
-                text = if (isUrdu) "رازداری کی پالیسی (Privacy Policy)" else "SafarPK Privacy Policy",
+                text = if (isUrdu) "رازداری کی پالیسی (Privacy Policy)" else "DrivoPK Privacy Policy",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp
             )
@@ -124,7 +124,7 @@ fun PrivacyPolicyDialog(
                 if (isUrdu) {
                     PolicySection(
                         title = "1. کون سا ڈیٹا محفوظ ہوتا ہے؟",
-                        body = "سفر پی کے صرف ضروری معلومات محفوظ کرتا ہے: گوگل سائن ان کا نام/ای میل، موبائل نمبر، پک اپ اور منزل کی لوکیشن، اور ڈرائیور رجسٹریشن کی تصدیقی تفصیلات (گاڑی نمبر، لائسنس اور شناختی کارڈ نمبر صرف ایڈمن کی منظوری کے لیے خفیہ رکھے جاتے ہیں)۔"
+                        body = "DrivoPK صرف ضروری معلومات محفوظ کرتا ہے: گوگل سائن ان کا نام/ای میل، موبائل نمبر، پک اپ اور منزل کی لوکیشن، اور ڈرائیور رجسٹریشن کی تصدیقی تفصیلات (گاڑی نمبر، لائسنس اور شناختی کارڈ نمبر صرف ایڈمن کی منظوری کے لیے خفیہ رکھے جاتے ہیں)۔"
                     )
                     PolicySection(
                         title = "2. لوکیشن اور بیک گراؤنڈ سروس",
@@ -136,12 +136,12 @@ fun PrivacyPolicyDialog(
                     )
                     PolicySection(
                         title = "4. ڈیٹا تحفظ اور رابطہ",
-                        body = "آپ کا ڈیٹا کبھی بھی کسی اشتہاری کمپنی کو فروخت نہیں کیا جاتا۔ اکاؤنٹ یا ڈیٹا ڈیلیٹ کروانے یا شکایت کے لیے نیچے سپورٹ بٹن سے رابطہ کریں: $SAFARPK_SUPPORT_EMAIL"
+                        body = "آپ کا ڈیٹا کبھی بھی کسی اشتہاری کمپنی کو فروخت نہیں کیا جاتا۔ اکاؤنٹ یا ڈیٹا ڈیلیٹ کروانے یا شکایت کے لیے نیچے سپورٹ بٹن سے رابطہ کریں: $DRIVOPK_SUPPORT_EMAIL"
                     )
                 } else {
                     PolicySection(
                         title = "1. Information We Collect",
-                        body = "SafarPK collects only what is needed to run rides safely: Google account name/email, Pakistani mobile number, pickup/drop-off locations, and trip messages. Driver CNIC and license numbers are stored in a restricted private record visible only to verified Admin staff."
+                        body = "DrivoPK collects only what is needed to run rides safely: Google account name/email, Pakistani mobile number, pickup/drop-off locations, and trip messages. Driver CNIC and license numbers are stored in a restricted private record visible only to verified Admin staff."
                     )
                     PolicySection(
                         title = "2. Location & Background Mode",
@@ -153,7 +153,7 @@ fun PrivacyPolicyDialog(
                     )
                     PolicySection(
                         title = "4. Security & Data Deletion",
-                        body = "We never sell personal data to third-party advertisers. All data transfers are encrypted via Firebase. To request account or data deletion, contact $SAFARPK_SUPPORT_EMAIL or reach WhatsApp Customer Support below."
+                        body = "We never sell personal data to third-party advertisers. All data transfers are encrypted via Firebase. To request account or data deletion, contact $DRIVOPK_SUPPORT_EMAIL or reach WhatsApp Customer Support below."
                     )
                 }
 

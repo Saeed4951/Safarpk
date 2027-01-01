@@ -38,7 +38,7 @@ object NominatimGeocodingClient {
     private const val TAG = "NominatimGeo"
     private const val NOMINATIM_SEARCH = "https://nominatim.openstreetmap.org/search"
     private const val NOMINATIM_REVERSE = "https://nominatim.openstreetmap.org/reverse"
-    private const val USER_AGENT = "SafarPK-Android/1.0 (https://safarpk.app)"
+    private const val USER_AGENT = "DrivoPK-Android/1.0"
 
     private const val MAX_CACHE_ENTRIES = 30
 

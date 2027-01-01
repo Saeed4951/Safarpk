@@ -24,9 +24,9 @@ import com.example.ui.util.checkNetworkNow
 
 /**
  * Lightweight Android 14+ compliant Foreground Service (dataSync) that:
- * 1. Keeps SafarPK alive in the background while a driver is Online or a ride is Active.
+ * 1. Keeps DrivoPK alive in the background while a driver is Online or a ride is Active.
  * 2. Watches mobile signal drops in Pakistan and updates both the notification & floating icon.
- * 3. Shows the draggable floating SafarPK screen bubble when the user switches to another app.
+ * 3. Shows the draggable floating DrivoPK screen bubble when the user switches to another app.
  */
 class SafarBackgroundService : Service() {
 
@@ -85,7 +85,7 @@ class SafarBackgroundService : Service() {
     private var bubbleController: FloatingBubbleController? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
-    private var currentTitle: String = "SafarPK Active"
+    private var currentTitle: String = "DrivoPK Active"
     private var currentSubtitle: String = "Running in background — Tap to return"
     private var currentBadgeCount: Int = 0
     private var currentIsUrdu: Boolean = false
