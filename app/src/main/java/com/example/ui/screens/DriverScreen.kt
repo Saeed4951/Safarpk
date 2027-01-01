@@ -249,7 +249,7 @@ fun DriverScreen(
                     strings = strings,
                     defaultName = defaultUserName,
                     defaultPhone = defaultUserPhone,
-                    onSubmit = { name, phone, cat, model: String, year: Int, plate: String, cnic: String, license: String, licenseExpiryDate: String, dateOfBirth: String, serviceType: String, city: String, documents: DriverVerificationDocuments, onResult: (Boolean) -> Unit ->
+                    onSubmit = { name: String, phone: String, cat: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, licenseExpiryDate: String, dateOfBirth: String, serviceType: String, city: String, documents: DriverVerificationDocuments, onResult: (Boolean) -> Unit ->
                         onRegisterDriver(name, phone, cat, model, year, plate, cnic, license, licenseExpiryDate, dateOfBirth, serviceType, city, documents) { success ->
                             if (success) registrationSubmitted = true
                             onResult(success)
