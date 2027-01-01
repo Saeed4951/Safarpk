@@ -406,46 +406,8 @@ fun AuthScreen(
 
                 Spacer(Modifier.height(18.dp))
 
-                Button(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (fullNameInput.trim().length < 2) {
-                            errorMsg = if (strings.isUrdu) {
-                                "براہ کرم اپنا پورا نام درج کریں"
-                            } else {
-                                "Please enter your full name • پورا نام درج کریں"
-                            }
-                            return@Button
-                        }
-                        val trimmedPhone = phone.trim()
-                        if (!com.example.model.isValidPkMobilePhone(trimmedPhone)) {
-                            errorMsg = if (strings.isUrdu) {
-                                "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)"
-                            } else {
-                                "Enter a valid Pakistani mobile number (03XX-XXXXXXX)"
-                            }
-                            return@Button
-                        }
-                        errorMsg = null
-                        isLoading = true
-                        val formatted = formatPkPhone(trimmedPhone)
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onAuthSuccess = {
-                                persistInitialProfile(formatted)
-                                isLoading = false
-                                onAuthenticated(formatted, selectedRole)
-                            },
-                            onAuthError = { _ ->
-                                FirebaseAuth.getInstance().signInAnonymously()
-                                    .addOnCompleteListener { task ->
-                                        isLoading = false
-                                        if (task.isSuccessful) {
-                                            persistInitialProfile(formatted)
-
-                                                                modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val roleItems = listOf(

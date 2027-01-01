@@ -3027,6 +3027,7 @@ private fun PassengerHistoryTab(
     onBookAgain: (RideRequestEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var receiptRide by remember { mutableStateOf<RideRequestEntity?>(null) }
     var receiptCopied by remember { mutableStateOf(false) }
 
