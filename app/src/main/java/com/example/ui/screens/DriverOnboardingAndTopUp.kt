@@ -580,7 +580,6 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                 onClick = { onboardingStep = 2 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (strings.isUrdu) "واپس" else "Back") }
-        }
     }
 }
 
