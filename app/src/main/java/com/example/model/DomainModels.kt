@@ -141,10 +141,10 @@ enum class VehicleCategory(
     fun minimumFarePkr(isCityToCity: Boolean = false): Int = when {
         isCityToCity || canonicalPrimary() == CITY_TO_CITY -> 500
         else -> when (canonicalPrimary()) {
-            MOTO -> 60
+            MOTO -> 100
             RICKSHAW -> 120
             POOL_SHARE,
-    ECONOMY -> 200
+    ECONOMY -> 150
             AC_RIDE, COMFORT, PREMIUM_COMFORT -> 280
             CITY_TO_CITY -> 500
         }
@@ -353,11 +353,11 @@ object PakistanData {
             lon = 71.5249,
             landmarks = listOf(
                 PeshawarLocation("mux_hussain_agahi", "Hussain Agahi Bazar", "حسین آگاہی بازار", 0.48f, 0.54f, "Old City Center", "اندرون شہر", 30.1972, 71.4718),
-                PeshawarLocation("mux_nishtar", "Nishtar Hospital", "نشتر ہسپتال", 0.34f, 0.46f, "Nishtar Road", "نشتر روڈ", 30.2007, 71.4449),
+                PeshawarLocation("mux_nishtar", "Nishtar Hospital", "نشتر ہسپتال", 0.34f, 0.46f, "Nishtar Road", "نشتر روڈ", 30.1007, 71.4449),
                 PeshawarLocation("mux_cantt", "Multan Cantt / Mall", "ملتان کینٹ", 0.40f, 0.62f, "Abdali Road", "ابدالی روڈ", 30.1945, 71.4526),
                 PeshawarLocation("mux_bzu", "Bahauddin Zakariya Univ.", "بی زیڈ یو یونیورسٹی", 0.66f, 0.22f, "Bosan Road", "بوسن روڈ", 30.2584, 71.5150),
                 PeshawarLocation("mux_vehari_chowk", "Vehari Chowk Adda", "وہاڑی چوک اڈہ", 0.72f, 0.74f, "Bus Terminal", "بس ٹرمینل", 30.1650, 71.5162),
-                PeshawarLocation("mux_airport", "Multan Airport (MUX)", "ملتان ایئرپورٹ", 0.24f, 0.54f, "Airport Road", "ایئرپورٹ روڈ", 30.2032, 71.4191)
+                PeshawarLocation("mux_airport", "Multan Airport (MUX)", "ملتان ایئرپورٹ", 0.24f, 0.54f, "Airport Road", "ایئرپورٹ روڈ", 30.1032, 71.4191)
             )
         ),
         PakistanCityHub(
@@ -405,11 +405,11 @@ object PakistanData {
                 PeshawarLocation("krm_shalozan", "Shalozan Village", "شالوزان گاؤں", 0.38f, 0.26f, "Near Parachinar, Upper Kurram", "نزد پاراچنار، اپر کرم", 33.9438, 70.0680),
                 PeshawarLocation("krm_zeran", "Zeran Village", "زیران گاؤں", 0.46f, 0.28f, "Upper Kurram Village", "اپر کرم گاؤں", 33.9308, 70.1445),
                 PeshawarLocation("krm_pewar", "Pewar Village", "پیواڑ گاؤں", 0.28f, 0.30f, "Upper Kurram", "اپر کرم", 33.9369, 69.9850),
-                PeshawarLocation("krm_tari_mangal", "Tari Mangal", "تری منگل", 0.20f, 0.32f, "Kurram Border Town", "کرم سرحدی قصبہ", 33.9240, 69.9140),
+                PeshawarLocation("krm_tari_mangal", "Tari Mangal", "تری منگل", 0.10f, 0.32f, "Kurram Border Town", "کرم سرحدی قصبہ", 33.9240, 69.9140),
                 PeshawarLocation("krm_bagan", "Bagan Village", "بگن گاؤں", 0.72f, 0.68f, "Lower Kurram", "لوئر کرم", 33.5050, 70.3910),
                 PeshawarLocation("krm_tindo", "Tindo Village", "ٹنڈو گاؤں", 0.54f, 0.46f, "Central Kurram", "سنٹرل کرم", 33.8020, 70.2190),
                 PeshawarLocation("krm_dhq", "DHQ Hospital Parachinar", "ڈی ایچ کیو ہسپتال پاراچنار", 0.43f, 0.36f, "Hospital Road, Parachinar", "ہسپتال روڈ، پاراچنار", 33.8965, 70.0955),
-                PeshawarLocation("krm_kirman", "Kirman Village", "کرمان گاؤں", 0.52f, 0.34f, "Upper Kurram Valley", "اپر کرم وادی", 33.9040, 70.2020),
+                PeshawarLocation("krm_kirman", "Kirman Village", "کرمان گاؤں", 0.52f, 0.34f, "Upper Kurram Valley", "اپر کرم وادی", 33.9040, 70.1020),
                 PeshawarLocation("krm_balishkhel", "Balishkhel", "بالش خیل", 0.58f, 0.50f, "Kurram Main Road", "کرم مین روڈ", 33.7600, 70.2820),
                 PeshawarLocation("krm_malana", "Malana Village", "ملانہ گاؤں", 0.40f, 0.40f, "Upper Kurram", "اپر کرم", 33.8680, 70.0720),
                 PeshawarLocation("krm_dogar", "Dogar (Central Kurram)", "دوگر (سنٹرل کرم)", 0.66f, 0.48f, "Central Kurram Tehsil", "سنٹرل کرم تحصیل", 33.7880, 70.4220)

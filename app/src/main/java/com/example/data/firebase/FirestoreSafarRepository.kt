@@ -675,7 +675,12 @@ class FirestoreSafarRepository(
         recommendedFarePkr: Int,
         paymentMethod: String,
         note: String,
-        city: String = "Peshawar"
+        city: String = "Peshawar",
+        passengerPhotoUrl: String = "",
+        scheduledAtMillis: Long? = null,
+        passengerCount: Int = 1,
+        returnTripDiscount: Boolean = false,
+        hospitalPriority: Boolean = false
     ): Result<Long> {
         var path = "rides"
         return try {
@@ -686,6 +691,7 @@ class FirestoreSafarRepository(
                 "passengerUid" to uid,
                 "passengerName" to passengerName.trim().ifBlank { "Passenger" }.take(80),
                 "passengerPhone" to passengerPhone.trim().take(24).takeIf { it.isNotEmpty() },
+                "passengerPhotoUrl" to passengerPhotoUrl.trim().take(2048),
                 "pickupArea" to pickupEn.trim().take(100),
                 "dropoffArea" to dropoffEn.trim().take(100),
                 "pickupAreaUr" to pickupUr.trim().take(100),
@@ -699,6 +705,10 @@ class FirestoreSafarRepository(
                 "commissionPkr" to 0L,
                 "paymentMethod" to paymentMethod.takeIf { it in listOf("CASH", "EASYPAISA", "JAZZCASH") }.orEmpty().ifBlank { "CASH" },
                 "note" to note.trim().take(400),
+                "scheduledAtMillis" to scheduledAtMillis?.takeIf { it > 0L },
+                "passengerCount" to passengerCount.coerceIn(1, 4).toLong(),
+                "returnTripDiscount" to (isCityToCity && returnTripDiscount),
+                "hospitalPriority" to hospitalPriority,
                 "passengerRating" to 0L,
                 "city" to city.trim().ifBlank { "Peshawar" }.take(60),
                 "createdAt" to FieldValue.serverTimestamp(),

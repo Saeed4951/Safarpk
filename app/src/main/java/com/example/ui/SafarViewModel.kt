@@ -52,6 +52,10 @@ data class BookingDraft(
     val offeredFarePkr: Int = 420,
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     val note: String = "",
+    val scheduledAtMillis: Long? = null,
+    val passengerCount: Int = 1,
+    val returnTripDiscount: Boolean = false,
+    val hospitalPriority: Boolean = false,
     val promoCode: String = "",
     val discountPkr: Int = 0,
     val baseFareOverridesPkr: Map<String, Int> = emptyMap(),
@@ -63,16 +67,15 @@ data class BookingDraft(
         else liveRoute?.distanceKm ?: PeshawarData.distanceBetween(pickup, dropoff)
 
     val recommendedFarePkr: Int
-        get() = maxOf(
+        get() = (
             selectedCategory.estimateFare(
                 distanceKm,
                 baseFareOverridesPkr[selectedCategory.canonicalPrimary().id]
-            ),
-            minFarePkr
-        )
+            ) * if (isCityToCity && returnTripDiscount) 0.9 else 1.0
+        ).toInt().coerceAtLeast(minFarePkr)
 
     val minFarePkr: Int
-        get() = if (!isCityToCity) when (selectedCategory.canonicalPrimary().id.lowercase()) { "bike", "moto", "motorcycle" -> 100; "mini", "minicar", "mini_car", "ride_mini", "ac_mini" -> 150; else -> selectedCategory.minimumFarePkr(false) } else selectedCategory.minimumFarePkr(true)
+        get() = selectedCategory.minimumFarePkr(isCityToCity)
 
     val effectiveDiscountPkr: Int
         get() = when (promoCode.uppercase()) {
@@ -568,6 +571,8 @@ class SafarViewModel(
                 selectedCategory = nextCat,
                 pickup = routePickup,
                 dropoff = routeDropoff,
+                passengerCount = if (enabled) current.passengerCount else 1,
+                returnTripDiscount = enabled && current.returnTripDiscount,
                 liveRoute = if (enabled != current.isCityToCity) null else current.liveRoute
             )
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
@@ -693,6 +698,8 @@ class SafarViewModel(
                 isCityToCity = isIntercity,
                 pickup = pickup,
                 dropoff = dropoff,
+                passengerCount = if (isIntercity) current.passengerCount else 1,
+                returnTripDiscount = isIntercity && current.returnTripDiscount,
                 liveRoute = if (enteringIntercity) null else current.liveRoute
             )
             updated.copy(offeredFarePkr = updated.recommendedFarePkr)
@@ -766,6 +773,31 @@ class SafarViewModel(
         _draft.update { it.copy(note = note) }
     }
 
+    fun setSchedule(millis: Long?) {
+        _draft.update { it.copy(scheduledAtMillis = millis?.takeIf { it > 0L }) }
+    }
+
+    fun setPassengerCount(count: Int) {
+        _draft.update { it.copy(passengerCount = count.coerceIn(1, 4)) }
+    }
+
+    fun setReturnTripDiscount(enabled: Boolean) {
+        _draft.update { current ->
+            val updated = current.copy(returnTripDiscount = current.isCityToCity && enabled)
+            updated.copy(
+                offeredFarePkr = if (current.offeredFarePkr == current.recommendedFarePkr) {
+                    updated.recommendedFarePkr
+                } else {
+                    current.offeredFarePkr.coerceAtLeast(updated.minFarePkr)
+                }
+            )
+        }
+    }
+
+    fun setHospitalPriority(enabled: Boolean) {
+        _draft.update { it.copy(hospitalPriority = enabled) }
+    }
+
     fun loadRideIntoDraft(ride: RideRequestEntity) {
         val isUr = config.value.activeLanguage == "ur"
         val category = VehicleCategory.fromId(ride.vehicleCategory)
@@ -782,6 +814,10 @@ class SafarViewModel(
                     selectedCategory = category,
                     offeredFarePkr = maxOf(ride.offeredFarePkr, category.minimumFarePkr(isCityToCity = true)),
                     paymentMethod = payment,
+                    scheduledAtMillis = ride.scheduledAtMillis,
+                    passengerCount = ride.passengerCount.coerceIn(1, 4),
+                    returnTripDiscount = ride.returnTripDiscount,
+                    hospitalPriority = ride.hospitalPriority,
                     promoCode = "",
                     discountPkr = 0
                 )
@@ -799,6 +835,10 @@ class SafarViewModel(
                     selectedCategory = category,
                     offeredFarePkr = maxOf(ride.offeredFarePkr, category.minimumFarePkr(isCityToCity = false)),
                     paymentMethod = payment,
+                    scheduledAtMillis = ride.scheduledAtMillis,
+                    passengerCount = 1,
+                    returnTripDiscount = false,
+                    hospitalPriority = ride.hospitalPriority,
                     promoCode = "",
                     discountPkr = 0
                 )
@@ -920,10 +960,25 @@ class SafarViewModel(
                     recommendedFarePkr = d.recommendedFarePkr,
                     paymentMethod = d.paymentMethod.name,
                     note = appliedNote,
-                    city = rideCity
+                    city = rideCity,
+                    passengerPhotoUrl = photoUrl,
+                    scheduledAtMillis = d.scheduledAtMillis,
+                    passengerCount = if (d.isCityToCity) d.passengerCount.coerceIn(1, 4) else 1,
+                    returnTripDiscount = d.isCityToCity && d.returnTripDiscount,
+                    hospitalPriority = d.hospitalPriority
                 ).onSuccess { rideId ->
                     _sessionRideId.value = rideId
-                    _draft.update { it.copy(note = "", promoCode = "", discountPkr = 0) }
+                    _draft.update {
+                        it.copy(
+                            note = "",
+                            promoCode = "",
+                            discountPkr = 0,
+                            scheduledAtMillis = null,
+                            passengerCount = 1,
+                            returnTripDiscount = false,
+                            hospitalPriority = false
+                        )
+                    }
                     showToast(if (isUr) "درخواست لائیو ڈرائیورز کو بھیج دی گئی!" else "Ride live in Driver Mode!")
                 }.onFailure {
                     showToast(if (isUr) "درخواست بھیجنے میں مسئلہ آیا، دوبارہ کوشش کریں" else "Could not create ride. Please try again.")

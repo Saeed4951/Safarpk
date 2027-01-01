@@ -87,16 +87,39 @@ class SafarLogicTest {
 
     @Test
     fun minimumFare_isEnforcedForEachPrimaryVehicleCategory() {
-        assertEquals(60, VehicleCategory.MOTO.minimumFarePkr())
+        assertEquals(100, VehicleCategory.MOTO.minimumFarePkr())
         assertEquals(120, VehicleCategory.RICKSHAW.minimumFarePkr())
-        assertEquals(200, VehicleCategory.ECONOMY.minimumFarePkr())
+        assertEquals(150, VehicleCategory.ECONOMY.minimumFarePkr())
         assertEquals(280, VehicleCategory.AC_RIDE.minimumFarePkr())
         assertEquals(500, VehicleCategory.CITY_TO_CITY.minimumFarePkr())
         assertEquals(280, VehicleCategory.COMFORT.minimumFarePkr())
         assertEquals(280, VehicleCategory.PREMIUM_COMFORT.minimumFarePkr())
 
-        assertEquals(200, BookingDraft(selectedCategory = VehicleCategory.ECONOMY, offeredFarePkr = 50).finalOfferPkr)
+        assertEquals(150, BookingDraft(selectedCategory = VehicleCategory.ECONOMY, offeredFarePkr = 50).finalOfferPkr)
+        assertEquals(100, BookingDraft(selectedCategory = VehicleCategory.MOTO, offeredFarePkr = 50).finalOfferPkr)
         assertEquals(280, BookingDraft(selectedCategory = VehicleCategory.AC_RIDE, offeredFarePkr = 50).finalOfferPkr)
+    }
+
+    @Test
+    fun returnDiscount_reducesCityFareWithoutDroppingBelowMinimum() {
+        val fullFare = BookingDraft(
+            isCityToCity = true,
+            selectedCategory = VehicleCategory.CITY_TO_CITY,
+            baseFareOverridesPkr = mapOf("CITY_TO_CITY" to 2000),
+        )
+        val returnFare = fullFare.copy(returnTripDiscount = true)
+
+        assertEquals((fullFare.recommendedFarePkr * 0.9).toInt(), returnFare.recommendedFarePkr)
+        assertEquals(
+            500,
+            BookingDraft(
+                isCityToCity = true,
+                selectedCategory = VehicleCategory.CITY_TO_CITY,
+                cityRoute = PeshawarData.cityToCityRoutes[0].copy(distanceKm = 0.0),
+                returnTripDiscount = true,
+                baseFareOverridesPkr = mapOf("CITY_TO_CITY" to 500)
+            ).recommendedFarePkr
+        )
     }
 
     @Test

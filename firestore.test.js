@@ -54,6 +54,7 @@ function sampleRidePayload(passengerUid = PASSENGER_UID) {
     passengerUid,
     passengerName: "Saeed Ullah",
     passengerPhone: "+92 300 1234567",
+    passengerPhotoUrl: "",
     pickupArea: "Hayatabad Phase 1",
     dropoffArea: "Saddar Bazar",
     pickupAreaUr: "حیات آباد فیز 1",
@@ -67,6 +68,10 @@ function sampleRidePayload(passengerUid = PASSENGER_UID) {
     commissionPkr: 0,
     paymentMethod: "CASH",
     note: "",
+    scheduledAtMillis: Date.now() + 86400000,
+    passengerCount: 2,
+    returnTripDiscount: false,
+    hospitalPriority: false,
     passengerRating: 0,
     createdAt: now,
     updatedAt: now,
@@ -357,6 +362,44 @@ test("Drivers & Private Contact: zero-trust onboarding, CNIC/license PII isolate
   await assertSucceeds(dDb.collection("drivers").where("ownerUid", "==", DRIVER_UID).get());
   await assertSucceeds(dDb.collection("drivers").doc("drv_pending").collection("private").doc("contact").get());
   await assertSucceeds(realAdminDb.collection("drivers").doc("drv_pending").collection("private").doc("contact").get());
+});
+
+test("ride metadata accepts scheduled shared intercity bookings and enforces Bike/Mini floors", async () => {
+  const db = testEnv.authenticatedContext(PASSENGER_UID).firestore();
+  await assertSucceeds(
+    db.collection("rides").doc("scheduled_intercity").set({
+      ...sampleRidePayload(),
+      cityToCity: true,
+      vehicleCategory: "CITY_TO_CITY",
+      offeredFarePkr: 1200,
+      recommendedFarePkr: 1200,
+      passengerCount: 4,
+      returnTripDiscount: true,
+    })
+  );
+  await assertFails(
+    db.collection("rides").doc("bike_below_floor").set({
+      ...sampleRidePayload(),
+      vehicleCategory: "MOTO",
+      offeredFarePkr: 99,
+      recommendedFarePkr: 99,
+    })
+  );
+  await assertSucceeds(
+    db.collection("rides").doc("bike_at_floor").set({
+      ...sampleRidePayload(),
+      vehicleCategory: "MOTO",
+      offeredFarePkr: 100,
+      recommendedFarePkr: 100,
+    })
+  );
+  await assertFails(
+    db.collection("rides").doc("mini_below_floor").set({
+      ...sampleRidePayload(),
+      offeredFarePkr: 149,
+      recommendedFarePkr: 149,
+    })
+  );
 });
 
 test("Rides lifecycle: create, bid, accept, advance, complete, terminal lock & rating", async () => {

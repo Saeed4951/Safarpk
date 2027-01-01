@@ -136,7 +136,8 @@ object NominatimGeocodingClient {
         val key = GoogleDirectionsHelper.apiKey.trim()
         if (key.isEmpty()) return emptyList()
         return try {
-            val url = "https://googleapis.com" + java.net.URLEncoder.encode("$query, Khyber Pakhtunkhwa, Pakistan", "UTF-8") + "&region=pk&key=$key"
+            val encodedQuery = URLEncoder.encode("$query, Khyber Pakhtunkhwa, Pakistan", "UTF-8")
+            val url = "https://maps.googleapis.com/maps/api/place/textsearch/json?query=$encodedQuery&region=pk&key=$key"
             val req = okhttp3.Request.Builder().url(url).build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return emptyList()
@@ -170,7 +171,7 @@ object NominatimGeocodingClient {
         val biasedQuery = if (mentionsCity || biasCityName.isNullOrBlank()) {
             query
         } else {
-            "$query, $biasCityName"
+            "$query, $biasCityName, Khyber Pakhtunkhwa, Pakistan"
         }
         val cacheKey = biasedQuery.lowercase(Locale.ROOT)
         searchCache[cacheKey]?.let { cached ->
@@ -210,7 +211,7 @@ object NominatimGeocodingClient {
     private suspend fun queryNominatim(queryText: String): List<PeshawarLocation> {
         val encoded = URLEncoder.encode(queryText, "UTF-8")
         // All-Pakistan search including villages, hamlets, tehsils & districts: countrycodes=pk, NO bounded=1
-        val url = "$NOMINATIM_SEARCH?format=jsonv2&addressdetails=1&countrycodes=pk&limit=12&q=$encoded"
+        val url = "$NOMINATIM_SEARCH?format=jsonv2&addressdetails=1&countrycodes=pk&viewbox=69.0,37.5,75.0,31.5&limit=12&q=$encoded"
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -365,7 +366,7 @@ object NominatimGeocodingClient {
             PeshawarLocation("lrh_hospital", "Lady Reading Hospital (LRH), Peshawar", "لیڈی ریڈنگ ہسپتال پشاور", 0.62f, 0.48f, "G.T. Road / Hashtnagri, Peshawar", "جی ٹی روڈ پشاور", 34.0079, 71.5646),
             PeshawarLocation("kth_hospital", "Khyber Teaching Hospital (KTH), Peshawar", "خیبر ٹیچنگ ہسپتال پشاور", 0.36f, 0.49f, "University Road, Peshawar", "یونیورسٹی روڈ پشاور", 34.0006, 71.4847),
             PeshawarLocation("hmc_hospital", "Hayatabad Medical Complex (HMC), Peshawar", "حیات آباد میڈیکل کمپلیکس پشاور", 0.22f, 0.56f, "Phase 4, Hayatabad, Peshawar", "فیز 4 حیات آباد پشاور", 33.9918, 71.4398),
-            PeshawarLocation("rmi_hospital", "Rehman Medical Institute (RMI), Peshawar", "رحمان میڈیکل انسٹیٹیوٹ پشاور", 0.20f, 0.58f, "Phase 5, Hayatabad, Peshawar", "فیز 5 حیات آباد پشاور", 33.9875, 71.4285),
+            PeshawarLocation("rmi_hospital", "Rehman Medical Institute (RMI), Peshawar", "رحمان میڈیکل انسٹیٹیوٹ پشاور", 0.10f, 0.58f, "Phase 5, Hayatabad, Peshawar", "فیز 5 حیات آباد پشاور", 33.9875, 71.4285),
             PeshawarLocation("nwh_hospital", "Northwest General Hospital, Peshawar", "نارتھ ویسٹ جنرل ہسپتال پشاور", 0.21f, 0.57f, "Phase 5, Hayatabad, Peshawar", "فیز 5 حیات آباد پشاور", 33.9892, 71.4321),
             PeshawarLocation("saddar_bazar", "Saddar Bazar, Peshawar Cantt", "صدر بازار پشاور کینٹ", 0.54f, 0.52f, "Peshawar Cantonment", "پشاور چھاؤنی", 34.0012, 71.5365),
             PeshawarLocation("deans_center", "Deans Trade Center, Peshawar", "ڈینز ٹریڈ سینٹر پشاور", 0.52f, 0.51f, "Islamia Road, Saddar, Peshawar", "اسلامیہ روڈ صدر پشاور", 34.0029, 71.5318),

@@ -106,6 +106,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.db.BidEntity
 import com.example.data.db.DriverEntity
 import com.example.data.db.RideMessageEntity
@@ -309,7 +310,7 @@ fun DriverScreen(
     // Sound + top banner + system alert when a NEW matching OPEN ride arrives in driver's city (or intercity)
     val seenRideIds = remember(activeDriver.id) { mutableSetOf<Long>() }
     var initializedRideSnapshot by remember(activeDriver.id) { mutableStateOf(false) }
-    val matchingOpenRideIds = remember(openRides, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), (localDriverCityOverride.ifBlank { activeDriver.city })) {
+    val matchingOpenRideIds = remember(openRides, cityToCityLockedMode, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), (localDriverCityOverride.ifBlank { activeDriver.city })) {
         val driverCat = VehicleCategory.fromId((localCarCatOverride.ifBlank { activeDriver.vehicleCategory }))
         openRides.filter {
             driverCat.matchesCategoryId(it.vehicleCategory) &&
@@ -355,15 +356,6 @@ fun DriverScreen(
     }
     val todayStart = remember {
         java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, 0)
-            set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-    val monthStart = remember {
-        java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.DAY_OF_MONTH, 1)
             set(java.util.Calendar.HOUR_OF_DAY, 0)
             set(java.util.Calendar.MINUTE, 0)
             set(java.util.Calendar.SECOND, 0)
@@ -506,16 +498,15 @@ fun DriverScreen(
             }
 
             item {
+                val todayCompletedRides = completedDriverRides.count { it.createdAt >= todayStart }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        (if (strings.isUrdu) "آج کی آمدنی" else "Today's Income") to netIncome(
-                            completedDriverRides.filter { it.createdAt >= todayStart }
-                        ),
-                        (if (strings.isUrdu) "ماہانہ آمدنی" else "Monthly Income") to netIncome(
-                            completedDriverRides.filter { it.createdAt >= monthStart }
-                        ),
-                        (if (strings.isUrdu) "کل آمدنی" else "Total Income") to netIncome(completedDriverRides)
-                    ).forEach { (label, amount) ->
+                        (if (strings.isUrdu) "آج کی آمدنی" else "Today's Income") to
+                            "${strings.pkrPrefix} ${netIncome(completedDriverRides.filter { it.createdAt >= todayStart })}",
+                        (if (strings.isUrdu) "مکمل سفر" else "Completed rides") to "$todayCompletedRides",
+                        (if (strings.isUrdu) "کل آمدنی" else "Total Income") to
+                            "${strings.pkrPrefix} ${netIncome(completedDriverRides)}"
+                    ).forEach { (label, value) ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -527,7 +518,7 @@ fun DriverScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    "${strings.pkrPrefix} $amount",
+                                    value,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp,
                                     color = SafarEmeraldVibrant
@@ -1658,6 +1649,19 @@ private fun AssignedTripCard(
 }
 
 @Composable
+private fun RoutePointBadge(label: String) {
+    Surface(shape = CircleShape, color = SafarEmerald) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
 private fun IncomingRideRequestCard(
     ride: RideRequestEntity,
     driver: DriverEntity,
@@ -1702,34 +1706,66 @@ private fun IncomingRideRequestCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+                if (ride.hospitalPriority) {
+                    Surface(shape = RoundedCornerShape(50), color = SafarEmerald) {
+                        Text(
+                            text = "＋ Hospital",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VehicleCategoryIconBadge(category = category, size = 44.dp)
+                if (ride.passengerPhotoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = ride.passengerPhotoUrl,
+                        contentDescription = ride.passengerName,
+                        modifier = Modifier.size(48.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Icon(
+                            Icons.Rounded.Person,
+                            contentDescription = null,
+                            modifier = Modifier.padding(12.dp).size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (strings.isUrdu) category.nameUr else category.nameEn,
+                            text = ride.passengerName.ifBlank { if (strings.isUrdu) "مسافر" else "Passenger" },
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
-                        if (ride.isCityToCity) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = SafarLime) {
-                                Text(
-                                    strings.cityToCityBadge,
-                                    color = SafarLimeInk,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = if (ride.driverRating > 0) "★ ${ride.driverRating}" else "★ New",
+                            color = Color(0xFFB7791F),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        VehicleCategoryIconBadge(category = category, size = 22.dp)
+                        Text(
+                            text = if (ride.isCityToCity) strings.cityToCityBadge else if (strings.isUrdu) category.nameUr else category.nameEn,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
                     }
                     Text(
-                        text = "${ride.passengerName} • ${ride.paymentMethod} • ${ride.distanceKm} ${strings.kmUnit}",
+                        text = "${ride.distanceKm} ${strings.kmUnit} • ~${category.etaMin} min ETA",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1741,16 +1777,61 @@ private fun IncomingRideRequestCard(
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = if (commPct == 0) {
-                            if (strings.isUrdu) "مفت (0% کمیشن)" else "FREE (0% Trial)"
-                        } else {
-                            "-${strings.pkrPrefix} $comm ($commPct%)"
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = if (commPct == 0) FontWeight.ExtraBold else FontWeight.Normal,
-                        color = if (commPct == 0) SafarEmeraldVibrant else SafarRed
-                    )
+                    if (ride.isCityToCity) {
+                        Text(
+                            text = "for ${ride.passengerCount} passenger${if (ride.passengerCount == 1) "" else "s"}",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = if (commPct == 0) {
+                                if (strings.isUrdu) "مفت کمیشن" else "0% commission"
+                            } else "-${strings.pkrPrefix} $comm",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (commPct == 0) SafarEmeraldVibrant else SafarRed
+                        )
+                    }
+                }
+            }
+
+            if (ride.isCityToCity) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val tags = buildList {
+                        if (ride.scheduledAtMillis == null) add("Fast pickup" to SafarEmerald)
+                        add((if (ride.passengerCount > 1) "Shared seat" else "Private ride") to Color(0xFFB7791F))
+                        add(
+                            (when (ride.paymentMethod) {
+                                "CASH" -> "Cash"
+                                "EASYPAISA" -> "Easypaisa"
+                                "JAZZCASH" -> "JazzCash"
+                                else -> ride.paymentMethod
+                            }) to SafarEmerald
+                        )
+                        if (ride.returnTripDiscount) add("Return discount" to Color(0xFFB7791F))
+                        ride.scheduledAtMillis?.let {
+                            add(
+                                "Scheduled • ${SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(it))}" to
+                                    Color(0xFFB7791F)
+                            )
+                        }
+                    }
+                    tags.forEach { (text, color) ->
+                        Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.13f)) {
+                            Text(
+                                text = text,
+                                color = color,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1758,18 +1839,24 @@ private fun IncomingRideRequestCard(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
-                    Text(
-                        text = if (strings.isUrdu) "پک اپ: ${ride.pickupAreaUr}" else "From: ${ride.pickupArea}",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = if (strings.isUrdu) "منزل: ${ride.dropoffAreaUr}" else "To: ${ride.dropoffArea}",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (ride.isCityToCity) RoutePointBadge("A")
+                        Text(
+                            text = if (strings.isUrdu) "پک اپ: ${ride.pickupAreaUr}" else "Pickup: ${ride.pickupArea}",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (ride.isCityToCity) RoutePointBadge("B")
+                        Text(
+                            text = if (strings.isUrdu) "منزل: ${ride.dropoffAreaUr}" else "Drop-off: ${ride.dropoffArea}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     if (ride.note.isNotBlank()) {
                         Text("“${ride.note}”", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -1810,7 +1897,11 @@ private fun IncomingRideRequestCard(
                     modifier = Modifier.weight(1f).testTag("driver_counter_btn_${ride.id}"),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(strings.counterOfferBtn, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(
+                        if (ride.isCityToCity) "Bid offer" else strings.counterOfferBtn,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
                 }
                 Button(
                     onClick = onAcceptDirect,

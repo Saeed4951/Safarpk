@@ -218,6 +218,10 @@ fun PassengerScreen(
     onSelectCity: (String) -> Unit = {},
     onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
     onLoadDriverPhoto: suspend (Long) -> String? = { null },
+    onSetSchedule: (Long?) -> Unit = {},
+    onSetPassengerCount: (Int) -> Unit = {},
+    onSetReturnTripDiscount: (Boolean) -> Unit = {},
+    onSetHospitalPriority: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -525,6 +529,10 @@ fun PassengerScreen(
         onAdjustFare = onAdjustFare,
         onSetFare = onSetFare,
         onSetPayment = onSetPayment,
+        onSetSchedule = onSetSchedule,
+        onSetPassengerCount = onSetPassengerCount,
+        onSetReturnTripDiscount = onSetReturnTripDiscount,
+        onSetHospitalPriority = onSetHospitalPriority,
         onRequestRide = {
             showFareControls = false
             onRequestRide()
@@ -616,6 +624,7 @@ fun PassengerScreen(
                             )
                         },
                         onOpenChat = { showChatSheet = true },
+                        onQuickMessage = { text -> onSendMessage(activeRide.id, text) },
                         onOpenSafety = { showSafetySheet = true },
                         onCancel = { cancelTargetRideId = activeRide.id }
                     )
@@ -1506,7 +1515,7 @@ private fun VehicleCategoryCard(
                         shape = RoundedCornerShape(6.dp),
                         color = when (category) {
                             VehicleCategory.AC_RIDE -> SafarEmeraldVibrant.copy(alpha = 0.16f)
-                            VehicleCategory.PREMIUM_COMFORT -> SafarAmber.copy(alpha = 0.20f)
+                            VehicleCategory.PREMIUM_COMFORT -> SafarAmber.copy(alpha = 0.10f)
                             else -> SafarEmerald.copy(alpha = 0.12f)
                         }
                     ) {
@@ -2479,6 +2488,7 @@ private fun ActiveRideTrackingCard(
     strings: AppStrings,
     onViewProfile: () -> Unit,
     onOpenChat: () -> Unit,
+    onQuickMessage: (String) -> Unit,
     onOpenSafety: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -2748,6 +2758,33 @@ private fun ActiveRideTrackingCard(
                     ) {
                         Text(strings.openWhatsApp, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                     }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                listOf(
+                    "میں باہر کھڑا ہوں",
+                    "5 منٹ میں پہنچ رہا ہوں",
+                    "لوکیشن بھیج دیں"
+                ).forEachIndexed { index, text ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onQuickMessage(text) }
+                            .testTag("quick_chat_chip_$index")
+                    ) {
+                        Text(
+                            text = text,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -3058,6 +3095,8 @@ private fun PassengerHistoryTab(
             }
         }
         items(rides, key = { it.id }) { ride ->
+            val historyPhone = ride.acceptedDriverPhone
+                ?: drivers.firstOrNull { it.id == ride.acceptedDriverId }?.phone
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -3134,6 +3173,43 @@ private fun PassengerHistoryTab(
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1
                             )
+                        }
+                        if (!historyPhone.isNullOrBlank() && ride.acceptedDriverId != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val message = if (strings.isUrdu) {
+                                            "سلام، سفر #${ride.id} کے بعد میری ایک چیز گم ہے۔ براہِ کرم رابطہ کریں۔"
+                                        } else {
+                                            "Hi, I lost an item after ride #${ride.id}. Please contact me."
+                                        }
+                                        openWhatsAppChat(context, historyPhone, message)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(34.dp).testTag("history_lost_found_${ride.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        if (strings.isUrdu) "گمشدہ چیز • واٹس ایپ" else "Lost & Found • WhatsApp",
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { openPhoneDialer(context, historyPhone) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(34.dp).testTag("history_call_driver_${ride.id}")
+                                ) {
+                                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(if (strings.isUrdu) "کال" else "Call", fontSize = 9.sp)
+                                }
+                            }
                         }
                     }
                     Column(horizontalAlignment = Alignment.End) {

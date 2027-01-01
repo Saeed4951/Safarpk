@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -412,24 +413,38 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (selected != null) {
                             Image(
                                 bitmap = selected.second,
                                 contentDescription = label,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))
+                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
                             )
                         } else {
                             Icon(
                                 Icons.Rounded.AddPhotoAlternate,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(14.dp).size(24.dp)
+                                modifier = Modifier.size(24.dp).padding(2.dp)
                             )
                         }
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                label,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                             Text(
                                 text = if (selected != null) {
                                     if (strings.isUrdu) "تصویر شامل ہے" else "Photo added"
@@ -437,44 +452,59 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
                                     if (strings.isUrdu) "تصویر درکار ہے" else "Photo required"
                                 },
                                 color = if (selected != null) SafarEmeraldVibrant else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.sp
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingDocumentKey = key
-                                        cameraPicker.launch(null)
-                                    },
-                                    enabled = !isProcessingDocument,
-                                    modifier = Modifier.testTag("onboard_kyc_camera_$key")
-                                ) {
-                                    Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text(if (strings.isUrdu) "کیمرہ" else "Camera", fontSize = 10.sp)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingDocumentKey = key
-                                        verificationDocumentPicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
-                                    enabled = !isProcessingDocument,
-                                    modifier = Modifier.testTag("onboard_kyc_pick_$key")
-                                ) {
-                                    if (selected != null) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                    Text(
-                                        text = if (selected != null) {
-                                            if (strings.isUrdu) "گیلری بدلیں" else "Gallery"
-                                        } else {
-                                            if (key == "selfie") (if (strings.isUrdu) "لائیو کیمرہ" else "Live Only") else if (strings.isUrdu) "گیلری" else "Gallery"
-                                        },
-                                        fontSize = 10.sp
+                        Row(
+                            modifier = Modifier.width(132.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    pendingDocumentKey = key
+                                    cameraPicker.launch(null)
+                                },
+                                enabled = !isProcessingDocument,
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.weight(1f).height(36.dp).testTag("onboard_kyc_camera_$key")
+                            ) {
+                                Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Text(
+                                    if (strings.isUrdu) "کیمرہ" else "Cam",
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    pendingDocumentKey = key
+                                    verificationDocumentPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
+                                },
+                                enabled = !isProcessingDocument,
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.weight(1f).height(36.dp).testTag("onboard_kyc_pick_$key")
+                            ) {
+                                if (selected != null) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
                                 }
+                                Text(
+                                    text = if (selected != null) {
+                                        if (strings.isUrdu) "بدلیں" else "Gallery"
+                                    } else if (key == "selfie") {
+                                        if (strings.isUrdu) "لائیو" else "Live"
+                                    } else {
+                                        if (strings.isUrdu) "گیلری" else "Gallery"
+                                    },
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

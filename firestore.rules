@@ -70,10 +70,10 @@ service cloud.firestore {
 
     function minimumRideFare(data) {
       return (data.cityToCity || data.vehicleCategory == 'CITY_TO_CITY') ? 500 :
-        data.vehicleCategory in ['MOTO', 'BIKE'] ? 60 :
+        data.vehicleCategory in ['MOTO', 'BIKE'] ? 100 :
         data.vehicleCategory in ['RICKSHAW', 'AUTO', 'AUTO_RICKSHAW'] ? 120 :
         data.vehicleCategory in ['AC_RIDE', 'COMFORT', 'COMFORT_AC', 'COMFORT_AC_CAR', 'PREMIUM_COMFORT'] ? 280 :
-        200;
+        150;
     }
 
     // --- VALIDATION BLUEPRINTS ---
@@ -176,6 +176,7 @@ service cloud.firestore {
       return data.passengerUid is string && data.passengerUid.size() >= 1 && data.passengerUid.size() <= 128 &&
         data.passengerName is string && data.passengerName.size() >= 1 && data.passengerName.size() <= 80 &&
         (!('passengerPhone' in data) || (data.passengerPhone is string && data.passengerPhone.size() <= 24)) &&
+        (!('passengerPhotoUrl' in data) || (data.passengerPhotoUrl is string && data.passengerPhotoUrl.size() <= 2048)) &&
         data.pickupArea is string && data.pickupArea.size() >= 1 && data.pickupArea.size() <= 100 &&
         data.dropoffArea is string && data.dropoffArea.size() >= 1 && data.dropoffArea.size() <= 100 &&
         data.pickupAreaUr is string && data.pickupAreaUr.size() >= 1 && data.pickupAreaUr.size() <= 100 &&
@@ -199,6 +200,10 @@ service cloud.firestore {
         data.commissionPkr is int && data.commissionPkr >= 0 && data.commissionPkr <= 250000 &&
         isValidPaymentMethod(data.paymentMethod) &&
         data.note is string && data.note.size() <= 400 &&
+        (!('scheduledAtMillis' in data) || (data.scheduledAtMillis is int && data.scheduledAtMillis > 0)) &&
+        (!('passengerCount' in data) || (data.passengerCount is int && data.passengerCount >= 1 && data.passengerCount <= 4)) &&
+        (!('returnTripDiscount' in data) || (data.returnTripDiscount is bool && (data.cityToCity || !data.returnTripDiscount))) &&
+        (!('hospitalPriority' in data) || data.hospitalPriority is bool) &&
         data.passengerRating is int && data.passengerRating >= 0 && data.passengerRating <= 5 &&
         (!('driverRating' in data) || (data.driverRating is int && data.driverRating >= 0 && data.driverRating <= 5)) &&
         (!('startPin' in data) || (data.startPin is string && (data.startPin == '' || data.startPin.matches('^[0-9]{4}$')))) &&
@@ -590,13 +595,14 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'passengerUid', 'passengerName', 'passengerPhone', 'pickupArea', 'dropoffArea',
+          'passengerUid', 'passengerName', 'passengerPhone', 'passengerPhotoUrl', 'pickupArea', 'dropoffArea',
           'pickupAreaUr', 'dropoffAreaUr', 'distanceKm', 'cityToCity',
           'vehicleCategory', 'offeredFarePkr', 'recommendedFarePkr', 'status',
           'acceptedDriverUid', 'acceptedDriverId', 'acceptedDriverName',
           'acceptedDriverPlate', 'acceptedDriverModel', 'acceptedDriverYear',
           'acceptedDriverRating', 'acceptedDriverAvatar', 'acceptedDriverPhone',
-          'acceptedFarePkr', 'commissionPkr', 'paymentMethod', 'note',
+          'acceptedFarePkr', 'commissionPkr', 'paymentMethod', 'note', 'scheduledAtMillis',
+          'passengerCount', 'returnTripDiscount', 'hospitalPriority',
           'passengerRating', 'driverRating', 'startPin', 'city', 'createdAt', 'updatedAt'
         ]) &&
         isValidRide(incoming());

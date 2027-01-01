@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Menu
@@ -103,6 +104,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Calendar
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.util.Locale
 import com.example.R
 import com.example.data.maps.DeviceLocationHelper
 import com.example.data.firebase.UserProfileDoc
@@ -217,6 +222,10 @@ fun InDrivePassengerBookingHome(
     onAdjustFare: (Int) -> Unit = {},
     onSetFare: (Int) -> Unit = {},
     onSetPayment: (PaymentMethod) -> Unit = {},
+    onSetSchedule: (Long?) -> Unit = {},
+    onSetPassengerCount: (Int) -> Unit = {},
+    onSetReturnTripDiscount: (Boolean) -> Unit = {},
+    onSetHospitalPriority: (Boolean) -> Unit = {},
     onRequestRide: () -> Unit = {},
     onDismissFareControls: () -> Unit = {},
     onUseGpsClick: () -> Unit,
@@ -234,6 +243,7 @@ fun InDrivePassengerBookingHome(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.35f
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var showModeMenu by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -922,7 +932,7 @@ fun InDrivePassengerBookingHome(
                         item {
                             val fareStep = if (draft.isCityToCity) 100 else 20
                             val fairFare = draft.recommendedFarePkr
-                            val saverFare = (fairFare * 0.85).toInt().coerceAtLeast(if (draft.isCityToCity) 500 else 50)
+                            val saverFare = (fairFare * 0.85).toInt().coerceAtLeast(draft.minFarePkr)
                             val fastFare = (((fairFare * 1.20).toInt() + fareStep / 2) / fareStep) * fareStep
                             Column(
                                 modifier = Modifier
@@ -1034,6 +1044,168 @@ fun InDrivePassengerBookingHome(
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val calendar = Calendar.getInstance().apply {
+                                            draft.scheduledAtMillis?.let { timeInMillis = it }
+                                        }
+                                        val dateDialog = android.app.DatePickerDialog(
+                                            context,
+                                            { _, year, month, day ->
+                                                val selected = Calendar.getInstance().apply {
+                                                    set(Calendar.YEAR, year)
+                                                    set(Calendar.MONTH, month)
+                                                    set(Calendar.DAY_OF_MONTH, day)
+                                                    set(Calendar.HOUR_OF_DAY, 9)
+                                                    set(Calendar.MINUTE, 0)
+                                                    set(Calendar.SECOND, 0)
+                                                    set(Calendar.MILLISECOND, 0)
+                                                }
+                                                android.app.TimePickerDialog(
+                                                    context,
+                                                    { _, hour, minute ->
+                                                        selected.set(Calendar.HOUR_OF_DAY, hour)
+                                                        selected.set(Calendar.MINUTE, minute)
+                                                        if (selected.timeInMillis > System.currentTimeMillis()) {
+                                                            onSetSchedule(selected.timeInMillis)
+                                                        } else {
+                                                            android.widget.Toast.makeText(
+                                                                context,
+                                                                if (strings.isUrdu) "براہِ کرم مستقبل کا وقت منتخب کریں" else "Choose a future time",
+                                                                android.widget.Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    },
+                                                    calendar.get(Calendar.HOUR_OF_DAY),
+                                                    calendar.get(Calendar.MINUTE),
+                                                    false
+                                                ).show()
+                                            },
+                                            calendar.get(Calendar.YEAR),
+                                            calendar.get(Calendar.MONTH),
+                                            calendar.get(Calendar.DAY_OF_MONTH)
+                                        )
+                                        dateDialog.datePicker.minDate = System.currentTimeMillis()
+                                        dateDialog.show()
+                                    },
+                                    modifier = Modifier.fillMaxWidth().testTag("schedule_ride_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = draft.scheduledAtMillis?.let {
+                                            val formatted = SimpleDateFormat("EEE, d MMM • h:mm a", Locale.getDefault()).format(Date(it))
+                                            if (strings.isUrdu) "شیڈول: $formatted" else "Schedule ride • $formatted"
+                                        } ?: if (strings.isUrdu) "سفر کا وقت شیڈول کریں" else "Schedule ride",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (draft.scheduledAtMillis != null) {
+                                    Text(
+                                        text = if (strings.isUrdu) "شیڈول منسوخ کریں" else "Clear scheduled time",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.align(Alignment.End).clickable { onSetSchedule(null) }
+                                    )
+                                }
+
+                                if (draft.isCityToCity) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    if (strings.isUrdu) "شیئرڈ سیٹیں" else "Shared seats",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp
+                                                )
+                                                Text(
+                                                    if (strings.isUrdu) "1 سے 4 مسافر" else "1–4 passengers",
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedButton(
+                                                    onClick = { onSetPassengerCount(draft.passengerCount - 1) },
+                                                    enabled = draft.passengerCount > 1,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(38.dp)
+                                                ) { Text("−") }
+                                                Text(
+                                                    "${draft.passengerCount}",
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                                )
+                                                OutlinedButton(
+                                                    onClick = { onSetPassengerCount(draft.passengerCount + 1) },
+                                                    enabled = draft.passengerCount < 4,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                                    modifier = Modifier.height(38.dp)
+                                                ) { Text("+") }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                if (strings.isUrdu) "واپسی کے سفر پر 10% رعایت" else "10% return-trip discount",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp
+                                            )
+                                            Text(
+                                                if (strings.isUrdu) "واپسی کا سفر شامل کریں" else "Include a return trip",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = draft.returnTripDiscount,
+                                            onCheckedChange = onSetReturnTripDiscount,
+                                            modifier = Modifier.testTag("return_trip_discount_switch")
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (draft.hospitalPriority) SafarEmerald else SafarRed.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { onSetHospitalPriority(!draft.hospitalPriority) }
+                                        .testTag("hospital_priority_tag")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.LocalHospital,
+                                            contentDescription = null,
+                                            tint = if (draft.hospitalPriority) Color.White else SafarRed,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = if (strings.isUrdu) "＋ ہسپتال ترجیح" else "＋ Hospital / Medical priority",
+                                            color = if (draft.hospitalPriority) Color.White else SafarRed,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
 
                                 Row(

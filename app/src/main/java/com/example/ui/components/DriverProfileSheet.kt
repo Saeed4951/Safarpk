@@ -79,10 +79,11 @@ data class DriverProfileInfo(
     val driverPhotoBase64: String = ""
 )
 
-fun openWhatsAppChat(context: Context, phone: String): Boolean {
+fun openWhatsAppChat(context: Context, phone: String, message: String? = null): Boolean {
     val digits = phone.filter { it.isDigit() }
     if (digits.isEmpty()) return false
-    val uri = Uri.parse("https://wa.me/$digits")
+    val messageQuery = message?.takeIf { it.isNotBlank() }?.let { "?text=${Uri.encode(it)}" }.orEmpty()
+    val uri = Uri.parse("https://wa.me/$digits$messageQuery")
     return runCatching {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
