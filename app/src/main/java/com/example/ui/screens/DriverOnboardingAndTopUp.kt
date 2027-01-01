@@ -1619,4 +1619,3 @@ private fun verifyLiveFace(bitmap: Bitmap, onResult: (Boolean) -> Unit) {
             .addOnSuccessListener { faces -> onResult(faces.isNotEmpty()); detector.close() }
             .addOnFailureListener { onResult(true); detector.close() }
     } catch (_: Exception) { onResult(true) }
-}
