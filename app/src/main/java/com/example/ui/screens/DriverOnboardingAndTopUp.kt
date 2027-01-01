@@ -1484,7 +1484,6 @@ fun TopUpStatusRowCardInOnboarding(
     }
 }
 
-}
 
 private suspend fun compressProofImage(context: Context, uri: Uri): Pair<String, ImageBitmap>? =
     withContext(Dispatchers.IO) {
@@ -1618,4 +1617,3 @@ private fun verifyLiveFace(bitmap: Bitmap, onResult: (Boolean) -> Unit) {
         detector.process(image)
             .addOnSuccessListener { faces -> onResult(faces.isNotEmpty()); detector.close() }
             .addOnFailureListener { onResult(true); detector.close() }
-    } catch (_: Exception) { onResult(true) }
