@@ -1084,11 +1084,10 @@ fun DriverOnboardingCard(
         }
     }
 }
-
-@Composable
 }
 
-fun DriverDocumentPhotoBox(
+@Composable
+private fun DriverDocumentPhotoBox(
     title: String,
     photo: ImageBitmap?,
     onClick: () -> Unit,
@@ -1123,7 +1122,7 @@ fun DriverDocumentPhotoBox(
 }
 
 @Composable
-fun SearchableVehiclePicker(
+private fun SearchableVehiclePicker(
     label: String,
     value: String,
     options: List<String>,
