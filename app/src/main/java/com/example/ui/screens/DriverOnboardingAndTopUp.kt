@@ -1622,4 +1622,3 @@ private fun verifyLiveFace(bitmap: Bitmap, onResult: (Boolean) -> Unit) {
     } catch (_: Exception) {
         onResult(true)
     }
-
