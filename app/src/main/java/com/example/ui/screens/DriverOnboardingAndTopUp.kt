@@ -584,8 +584,6 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-}
-
 @Composable
 fun DriverOnboardingCard(
     strings: AppStrings,
