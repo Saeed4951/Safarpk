@@ -1084,9 +1084,6 @@ fun DriverOnboardingCard(
     }
 }
 
-}
-}
-
 @Composable
 private fun DriverDocumentPhotoBox(
     title: String,
