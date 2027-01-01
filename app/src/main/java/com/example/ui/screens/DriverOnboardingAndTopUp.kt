@@ -750,7 +750,7 @@ fun DriverOnboardingCard(
             submissionFailed = false
             onSubmit(
                 cleanName,
-                normalizePkPhone(defaultPhone),
+                normalizePkPhoneLocal(defaultPhone),
                 category,
                 fullModel,
                 vehicleYear.toIntOrNull() ?: 2022,
