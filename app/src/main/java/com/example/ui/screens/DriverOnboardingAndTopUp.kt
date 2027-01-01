@@ -1616,4 +1616,4 @@ private fun verifyLiveFace(bitmap: Bitmap, onResult: (Boolean) -> Unit) {
         val image = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)
         detector.process(image)
             .addOnSuccessListener { faces -> onResult(faces.isNotEmpty()); detector.close() }
-            .addOnFailureListener { onResult(true); detector.close() }
+            .addOnFailureListener { onResult(true); detector.close() })
