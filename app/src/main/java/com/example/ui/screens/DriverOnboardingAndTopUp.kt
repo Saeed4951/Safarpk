@@ -586,6 +586,7 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+}
 fun DriverOnboardingCard(
     strings: AppStrings,
     defaultName: String,
@@ -636,6 +637,7 @@ fun DriverOnboardingCard(
     var guideline by remember { mutableStateOf<String?>(null) }
     var selectedDocuments by remember { mutableStateOf<Map<String, Pair<String, ImageBitmap>>>(emptyMap()) }
 
+}
     fun processUri(key: String, uri: Uri) {
         isProcessingPhoto = true
         formError = null
@@ -1619,4 +1621,3 @@ private fun verifyLiveFace(bitmap: Bitmap, onResult: (Boolean) -> Unit) {
     } catch (_: Exception) {
         onResult(true)
     }
-}
