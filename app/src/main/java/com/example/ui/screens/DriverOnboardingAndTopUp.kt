@@ -582,6 +582,8 @@ formError?.let { androidx.compose.material3.Text(it, color=androidx.compose.ui.g
             ) { Text(if (strings.isUrdu) "واپس" else "Back") }
     }
 }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
