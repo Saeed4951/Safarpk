@@ -2,6 +2,7 @@ package com.example.data.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 
 const val RIDE_VOICE_MESSAGE_PREFIX = "VOICE_M4A_BASE64:"
 
@@ -10,10 +11,11 @@ data class AppConfigEntity(
     @PrimaryKey val id: Int = 1,
     val commissionPercent: Int = 10,
     val economyBaseFarePkr: Int = 200,
+    @ColumnInfo(defaultValue = "150") val miniBaseFarePkr: Int = 150,
     val acRideBaseFarePkr: Int = 280,
     val cityToCityBaseFarePkr: Int = 1200,
     val rickshawBaseFarePkr: Int = 120,
-    val motoBaseFarePkr: Int = 60,
+    val motoBaseFarePkr: Int = 100,
     val activeLanguage: String = "en",
     val isDarkMode: Boolean = false
 )

@@ -133,7 +133,7 @@ class SafarRepository(private val dao: SafarDao) {
                 DriverEntity(
                     name = "Asif Mahmood",
                     phone = "+92 321 9034412",
-                    vehicleCategory = VehicleCategory.ECONOMY.id,
+                    vehicleCategory = VehicleCategory.ECONOMY_CAR.id,
                     vehicleModel = "Suzuki Alto VXL (White)",
                     vehicleYear = 2023,
                     vehiclePlate = "PEW-1169",

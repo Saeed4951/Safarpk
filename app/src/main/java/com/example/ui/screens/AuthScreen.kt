@@ -1,48 +1,46 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Context
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import android.content.Intent
+import android.location.LocationManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,58 +50,83 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.data.firebase.findActivity
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.localization.AppStrings
 import com.example.model.AppRole
+import com.example.model.PakistanData
 import com.example.model.formatPkPhone
+import com.example.model.isValidPkMobilePhone
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.theme.SafarEmerald
-import com.example.ui.theme.SafarEmeraldVibrant
 import com.example.ui.theme.SafarLime
 import com.example.ui.theme.SafarLimeInk
 import com.example.ui.theme.SafarRed
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import java.util.concurrent.TimeUnit
+
+private enum class AuthStep {
+    PHONE,
+    CODE,
+    NAME,
+    LOCATION,
+    ROLE
+}
 
 @Composable
 fun AuthScreen(
     strings: AppStrings,
     onToggleLanguage: () -> Unit,
-    onAuthenticated: (phone: String, role: AppRole) -> Unit
+    onAuthenticated: (phone: String, role: AppRole, city: String, name: String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val haptics = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    var fullNameInput by rememberSaveable { mutableStateOf("") }
+    var step by rememberSaveable { mutableStateOf(AuthStep.PHONE) }
     var phone by rememberSaveable { mutableStateOf("") }
+    var verificationId by rememberSaveable { mutableStateOf("") }
+    var verificationCode by rememberSaveable { mutableStateOf("") }
+    var fullNameInput by rememberSaveable { mutableStateOf("") }
+    var selectedCity by rememberSaveable { mutableStateOf("") }
     var selectedRole by rememberSaveable { mutableStateOf(AppRole.PASSENGER) }
     var isLoading by rememberSaveable { mutableStateOf(false) }
-    var errorMsg by rememberSaveable { mutableStateOf<String?>(null) }
+    var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var manualLocation by rememberSaveable { mutableStateOf(false) }
 
-    fun persistInitialProfile(formattedPhone: String) {
+    fun finishAuthentication() {
+        isLoading = true
+        errorMessage = null
+        val formattedPhone = FirebaseAuth.getInstance().currentUser?.phoneNumber
+            ?.takeIf { it.isNotBlank() }
+            ?: formatPkPhone(phone)
+        val resolvedName = fullNameInput.trim()
+            .ifBlank { FirebaseAuth.getInstance().currentUser?.displayName.orEmpty() }
+            .ifBlank { "SafarPK User" }
         val firebaseUser = FirebaseAuth.getInstance().currentUser
-        val resolvedName = fullNameInput.trim().ifBlank {
-            firebaseUser?.displayName?.trim().orEmpty()
-        }.ifBlank { "SafarPK User" }
 
         try {
             context.getSharedPreferences("safar_user_profile_prefs", Context.MODE_PRIVATE)
@@ -117,29 +140,171 @@ fun AuthScreen(
                 .putString("user_name", resolvedName)
                 .putString("passenger_name", resolvedName)
                 .putString("user_phone", formattedPhone)
+                .putString("active_city", selectedCity.ifBlank { "Peshawar" })
                 .putBoolean("profile_completed", true)
                 .apply()
         } catch (_: Exception) {
+            isLoading = false
+            errorMessage = if (strings.isUrdu) "پروفائل محفوظ نہیں ہو سکی" else "Could not save your profile."
+            return
         }
 
         val uid = firebaseUser?.uid
-        if (!uid.isNullOrBlank()) {
-            try {
-                FirebaseFirestore.getInstance()
-                    .collection("users")
-                    .document(uid)
-                    .set(
-                        mapOf(
-                            "name" to resolvedName,
-                            "fullName" to resolvedName,
-                            "phone" to formattedPhone,
-                            "role" to selectedRole.name.lowercase()
-                        ),
-                        SetOptions.merge()
-                    )
-            } catch (_: Exception) {
+        if (uid.isNullOrBlank()) {
+            isLoading = false
+            errorMessage = if (strings.isUrdu) "سائن اِن مکمل نہیں ہوا" else "Sign-in did not complete."
+            return
+        }
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(uid)
+            .set(
+                mapOf(
+                    "userId" to uid,
+                    "displayName" to resolvedName,
+                    "phone" to formattedPhone,
+                    "role" to if (selectedRole == AppRole.DRIVER) "driver" else "customer",
+                    "activeRole" to selectedRole.name,
+                    "activeCity" to selectedCity.ifBlank { "Peshawar" }
+                ),
+                SetOptions.merge()
+            )
+            .addOnSuccessListener {
+                isLoading = false
+                onAuthenticated(formattedPhone, selectedRole, selectedCity.ifBlank { "Peshawar" }, resolvedName)
+            }
+            .addOnFailureListener { error ->
+                isLoading = false
+                errorMessage = error.localizedMessage
+                    ?: if (strings.isUrdu) "پروفائل محفوظ نہیں ہو سکی" else "Could not save your profile."
+            }
+    }
+
+    fun acceptPhoneAuthResult(success: Boolean, message: String?) {
+        isLoading = false
+        if (success) {
+            errorMessage = null
+            phone = FirebaseAuth.getInstance().currentUser?.phoneNumber
+                ?.removePrefix("+92")
+                ?.let { "0$it" }
+                ?: phone
+            step = AuthStep.NAME
+        } else {
+            errorMessage = message
+                ?: if (strings.isUrdu) "تصدیقی کوڈ درست نہیں" else "The verification code was not accepted."
+        }
+    }
+
+    fun beginPhoneVerification() {
+        if (!isValidPkMobilePhone(phone)) {
+            errorMessage = if (strings.isUrdu) {
+                "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)"
+            } else {
+                "Enter a valid Pakistani mobile number (03XX-XXXXXXX)."
+            }
+            return
+        }
+        val activity = context.findActivity()
+        if (activity == null) {
+            errorMessage = if (strings.isUrdu) "سائن اِن شروع نہیں ہو سکا" else "Unable to start phone verification."
+            return
+        }
+        isLoading = true
+        errorMessage = null
+        val auth = FirebaseAuth.getInstance()
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: com.google.firebase.auth.PhoneAuthCredential) {
+                auth.signInWithCredential(credential)
+                    .addOnCompleteListener { task ->
+                        acceptPhoneAuthResult(
+                            success = task.isSuccessful,
+                            message = task.exception?.localizedMessage
+                        )
+                    }
+            }
+
+            override fun onVerificationFailed(error: com.google.firebase.FirebaseException) {
+                isLoading = false
+                errorMessage = error.localizedMessage
+                    ?: if (strings.isUrdu) "کوڈ نہیں بھیجا جا سکا" else "Could not send the verification code."
+            }
+
+            override fun onCodeSent(
+                sentVerificationId: String,
+                token: PhoneAuthProvider.ForceResendingToken
+            ) {
+                verificationId = sentVerificationId
+                isLoading = false
+                step = AuthStep.CODE
             }
         }
+        val options = PhoneAuthOptions.newBuilder(auth)
+            .setPhoneNumber(formatPkPhone(phone).filterNot(Char::isWhitespace))
+            .setTimeout(60L, TimeUnit.SECONDS)
+            .setActivity(activity)
+            .setCallbacks(callbacks)
+            .build()
+        PhoneAuthProvider.verifyPhoneNumber(options)
+    }
+
+    fun verifyCode() {
+        if (verificationId.isBlank() || verificationCode.length != 6) {
+            errorMessage = if (strings.isUrdu) "چھ ہندسوں کا کوڈ درج کریں" else "Enter the 6-digit verification code."
+            return
+        }
+        isLoading = true
+        errorMessage = null
+        val credential = PhoneAuthProvider.getCredential(verificationId, verificationCode)
+        FirebaseAuth.getInstance().signInWithCredential(credential)
+            .addOnCompleteListener { task ->
+                acceptPhoneAuthResult(
+                    success = task.isSuccessful,
+                    message = task.exception?.localizedMessage
+                )
+            }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions.values.any { it }) {
+            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } else {
+            errorMessage = if (strings.isUrdu) {
+                "لوکیشن کی اجازت دیں یا دستی طور پر مقام منتخب کریں"
+            } else {
+                "Allow location access or choose your location manually."
+            }
+            manualLocation = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context, step) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && step == AuthStep.LOCATION) {
+                val locationManager = context.getSystemService(LocationManager::class.java)
+                val locationEnabled = locationManager?.let {
+                    it.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                        it.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                } == true
+                val hasLocationPermission =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (locationEnabled && hasLocationPermission) step = AuthStep.ROLE
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val title = when (step) {
+        AuthStep.PHONE -> if (strings.isUrdu) "اپنا فون نمبر درج کریں" else "Enter your phone number"
+        AuthStep.CODE -> if (strings.isUrdu) "تصدیقی کوڈ درج کریں" else "Enter verification code"
+        AuthStep.NAME -> if (strings.isUrdu) "SafarPK میں خوش آمدید! اپنا تعارف کروائیں" else "Welcome to SafarPK! Please introduce yourself"
+        AuthStep.LOCATION -> if (strings.isUrdu) "اپنی لوکیشن آن کریں" else "Turn your location on"
+        AuthStep.ROLE -> if (strings.isUrdu) "آپ مسافر ہیں یا ڈرائیور؟" else "Are you a passenger or a driver?"
     }
 
     Column(
@@ -147,357 +312,272 @@ fun AuthScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(260.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_peshawar_banner_1797676213370),
-                contentDescription = stringResource(R.string.cd_peshawar_banner),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                SafarEmerald.copy(alpha = 0.55f),
-                                Color.Transparent,
-                                SafarEmerald.copy(alpha = 0.92f)
-                            )
-                        )
-                    )
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = SafarEmerald.copy(alpha = 0.85f)
-                ) {
-                    Text(
-                        text = strings.optimizedBadge,
-                        color = SafarLime,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-                LanguageTogglePill(strings = strings, onToggle = onToggleLanguage)
+            if (step != AuthStep.PHONE) {
+                Icon(
+                    Icons.Rounded.ArrowBack,
+                    contentDescription = if (strings.isUrdu) "واپس" else "Back",
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            step = when (step) {
+                                AuthStep.CODE -> AuthStep.PHONE
+                                AuthStep.NAME -> if (FirebaseAuth.getInstance().currentUser?.phoneNumber != null) AuthStep.CODE else AuthStep.PHONE
+                                AuthStep.LOCATION -> AuthStep.NAME
+                                AuthStep.ROLE -> AuthStep.LOCATION
+                                AuthStep.PHONE -> AuthStep.PHONE
+                            }
+                        }
+                        .padding(10.dp)
+                )
+            } else {
+                Spacer(Modifier.size(42.dp))
             }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 36.dp, top = 12.dp)
-            ) {
-                Text(
-                    text = strings.appName,
-                    color = SafarLime,
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = strings.welcomeTitle,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = strings.welcomeSubtitle,
-                    color = Color.White.copy(alpha = 0.92f),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            LanguageTogglePill(strings = strings, onToggle = onToggleLanguage)
         }
+        Spacer(Modifier.height(38.dp))
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher),
+            contentDescription = if (strings.isUrdu) "SafarPK لوگو" else "SafarPK logo",
+            modifier = Modifier.size(82.dp).clip(RoundedCornerShape(22.dp))
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "SafarPK",
+            color = SafarEmerald,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(Modifier.height(26.dp))
 
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = (-22).dp)
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            shadowElevation = 6.dp
+            shadowElevation = 3.dp
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(
-                    text = strings.selectRoleTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
 
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val roleItems = listOf(
-                        Triple(AppRole.PASSENGER, strings.rolePassenger, Icons.Rounded.Person),
-                        Triple(AppRole.DRIVER, strings.roleDriver, Icons.Rounded.DirectionsCar)
-                    )
-                    roleItems.forEach { (role, label, icon) ->
-                        val active = role == selectedRole
-                        val borderColor by animateColorAsState(
-                            targetValue = if (active) SafarEmeraldVibrant else MaterialTheme.colorScheme.outlineVariant,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "auth_role_border"
+                when (step) {
+                    AuthStep.PHONE -> {
+                        Text(
+                            if (strings.isUrdu) "ہم آپ کو تصدیقی کوڈ بھیجیں گے" else "We'll send you a verification code",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        val cardBg by animateColorAsState(
-                            targetValue = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "auth_role_bg"
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { raw -> phone = raw.filter(Char::isDigit).take(11) },
+                            label = { Text(if (strings.isUrdu) "موبائل نمبر" else "Mobile number") },
+                            leadingIcon = {
+                                Text("🇵🇰 +92", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            enabled = !isLoading,
+                            modifier = Modifier.fillMaxWidth().testTag("phone_input")
                         )
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .testTag("login_role_${role.name.lowercase()}")
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(
-                                    width = if (active) 2.dp else 1.dp,
-                                    color = borderColor,
-                                    shape = RoundedCornerShape(14.dp)
+                    }
+                    AuthStep.CODE -> {
+                        Text(
+                            if (strings.isUrdu) "ہم نے $phone پر کوڈ بھیجا ہے" else "We sent a code to ${formatPkPhone(phone)}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = verificationCode,
+                            onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
+                            label = { Text(if (strings.isUrdu) "6 ہندسوں کا کوڈ" else "6-digit code") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true,
+                            enabled = !isLoading,
+                            modifier = Modifier.fillMaxWidth().testTag("verification_code_input")
+                        )
+                    }
+                    AuthStep.NAME -> {
+                        OutlinedTextField(
+                            value = fullNameInput,
+                            onValueChange = { fullNameInput = it },
+                            label = { Text(if (strings.isUrdu) "پہلا نام" else "First name") },
+                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                            singleLine = true,
+                            enabled = !isLoading,
+                            modifier = Modifier.fillMaxWidth().testTag("first_name_input")
+                        )
+                    }
+                    AuthStep.LOCATION -> {
+                        Text(
+                            if (strings.isUrdu) "قریب کی سواریوں کے لیے لوکیشن ضروری ہے" else "Location helps us find nearby rides.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
                                 )
-                                .clickable(enabled = !isLoading) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedRole = role
-                                },
-                            color = cardBg,
-                            shape = RoundedCornerShape(14.dp)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("turn_on_location"),
+                            colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            Icon(Icons.Rounded.LocationOn, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text(if (strings.isUrdu) "لوکیشن آن کریں" else "Turn on location", fontWeight = FontWeight.ExtraBold)
+                        }
+                        Button(
+                            onClick = { manualLocation = !manualLocation },
+                            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("choose_location_manually"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) {
+                            Text(if (strings.isUrdu) "مقام دستی طور پر منتخب کریں" else "Choose location manually")
+                        }
+                        if (manualLocation) {
+                            PakistanData.majorCityHubs.take(12).forEach { city ->
+                                val cityName = if (strings.isUrdu) city.nameUr else city.nameEn
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedCity = city.nameEn
+                                            step = AuthStep.ROLE
+                                            errorMessage = null
+                                        },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selectedCity == city.nameEn) SafarLime.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Text(cityName, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    AuthStep.ROLE -> {
+                        Text(
+                            if (strings.isUrdu) "آپ SafarPK کیسے استعمال کرنا چاہیں گے؟" else "Choose how you want to use SafarPK.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        listOf(
+                            AppRole.PASSENGER to (if (strings.isUrdu) "مسافر" else "Passenger"),
+                            AppRole.DRIVER to (if (strings.isUrdu) "ڈرائیور" else "Driver")
+                        ).forEach { (role, label) ->
+                            val active = role == selectedRole
+                            Button(
+                                onClick = {
+                                    selectedRole = role
+                                    finishAuthentication()
+                                },
+                                enabled = !isLoading,
+                                modifier = Modifier.fillMaxWidth().height(56.dp)
+                                    .testTag("choose_role_${role.name.lowercase()}"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (active) SafarLime else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (active) SafarLimeInk else MaterialTheme.colorScheme.onSurface
+                                )
                             ) {
                                 Icon(
-                                    imageVector = icon,
-                                    contentDescription = label,
-                                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
+                                    if (role == AppRole.PASSENGER) Icons.Rounded.Person else Icons.Rounded.DirectionsCar,
+                                    contentDescription = null
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = label,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(label, fontWeight = FontWeight.ExtraBold)
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                errorMessage?.let {
+                    Text(it, color = SafarRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
 
-                OutlinedTextField(
-                    value = fullNameInput,
-                    onValueChange = { fullNameInput = it },
-                    label = {
-                        Text(
-                            if (strings.isUrdu) "پورا نام (لازمی)" else "Full Name • پورا نام"
-                        )
-                    },
-                    placeholder = { Text("e.g. Saeed Ur Rehman") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    singleLine = true,
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("full_name_input")
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { raw -> phone = raw.filter { c -> c.isDigit() }.take(11) },
-                    label = {
-                        Text(
-                            if (strings.isUrdu) "موبائل نمبر (لازمی)" else "Mobile Number • موبائل نمبر"
-                        )
-                    },
-                    placeholder = { Text(strings.phoneHint) },
-                    prefix = {
-                        Text(
-                            text = "+92 ",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.PhoneAndroid,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    singleLine = true,
-                    enabled = !isLoading,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("phone_input")
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (step != AuthStep.ROLE && step != AuthStep.LOCATION) {
+                    Button(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            when (step) {
+                                AuthStep.PHONE -> beginPhoneVerification()
+                                AuthStep.CODE -> verifyCode()
+                                AuthStep.NAME -> {
+                                    if (fullNameInput.trim().length < 2) {
+                                        errorMessage = if (strings.isUrdu) "اپنا پہلا نام درج کریں" else "Enter your first name."
+                                    } else {
+                                        errorMessage = null
+                                        step = AuthStep.LOCATION
+                                    }
+                                }
+                                AuthStep.LOCATION, AuthStep.ROLE -> Unit
+                            }
+                        },
+                        enabled = !isLoading,
+                        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("auth_next"),
+                        colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.CloudDone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (strings.isUrdu) {
-                                "آپ کا نام، رائیڈز اور والیٹ محفوظ طریقے سے کلاؤڈ پر محفوظ رہیں گے"
-                            } else {
-                                "Your name, rides & wallet sync securely in real time"
-                            },
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
-                        )
+                        Text(if (isLoading) {
+                            if (strings.isUrdu) "براہ کرم انتظار کریں..." else "Please wait..."
+                        } else {
+                            if (strings.isUrdu) "اگلا" else "Next"
+                        }, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                     }
                 }
 
-                if (errorMsg != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = errorMsg!!,
-                        color = SafarRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Start
-                    )
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Button(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (fullNameInput.trim().length < 2) {
-                            errorMsg = if (strings.isUrdu) {
-                                "براہ کرم اپنا پورا نام درج کریں"
-                            } else {
-                                "Please enter your full name • پورا نام درج کریں"
-                            }
-                            return@Button
-                        }
-                        val trimmedPhone = phone.trim()
-                        if (!com.example.model.isValidPkMobilePhone(trimmedPhone)) {
-                            errorMsg = if (strings.isUrdu) {
-                                "درست پاکستانی نمبر درج کریں (03XX-XXXXXXX)"
-                            } else {
-                                "Enter a valid Pakistani mobile number (03XX-XXXXXXX)"
-                            }
-                            return@Button
-                        }
-                        errorMsg = null
-                        isLoading = true
-                        val formatted = formatPkPhone(trimmedPhone)
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onAuthSuccess = {
-                                persistInitialProfile(formatted)
-                                isLoading = false
-                                onAuthenticated(formatted, selectedRole)
-                            },
-                            onAuthError = { _ ->
-                                FirebaseAuth.getInstance().signInAnonymously()
-                                    .addOnCompleteListener { task ->
-                                        isLoading = false
-                                        if (task.isSuccessful) {
-                                            persistInitialProfile(formatted)
-                                            onAuthenticated(formatted, selectedRole)
-                                        } else {
-                                            errorMsg = task.exception?.localizedMessage ?: "Login failed"
-                                        }
-                                    }
-                            },
-                            onAuthCancelled = {
-                                FirebaseAuth.getInstance().signInAnonymously()
-                                    .addOnCompleteListener { task ->
-                                        isLoading = false
-                                        if (task.isSuccessful) {
-                                            persistInitialProfile(formatted)
-                                            onAuthenticated(formatted, selectedRole)
-                                        } else {
-                                            errorMsg = task.exception?.localizedMessage ?: "Login failed"
-                                        }
-                                    }
-                            }
+                if (step == AuthStep.PHONE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        HorizontalDivider(Modifier.weight(1f))
+                        Text(if (strings.isUrdu) "یا" else "Or", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HorizontalDivider(Modifier.weight(1f))
+                    }
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            errorMessage = null
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    val displayName = FirebaseAuth.getInstance().currentUser?.displayName.orEmpty()
+                                    if (fullNameInput.isBlank()) fullNameInput = displayName.substringBefore(" ")
+                                    step = AuthStep.NAME
+                                },
+                                onAuthError = { message ->
+                                    isLoading = false
+                                    errorMessage = message
+                                },
+                                onAuthCancelled = {
+                                    isLoading = false
+                                }
+                            )
+                        },
+                        enabled = !isLoading,
+                        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("google_signin_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         )
-                    },
-                    enabled = !isLoading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("google_signin_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SafarLime,
-                        contentColor = SafarLimeInk
-                    )
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = SafarLimeInk,
-                            strokeWidth = 2.5.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
+                    ) {
                         Text(
-                            text = if (strings.isUrdu) "سائن اِن ہو رہا ہے..." else "Signing in...",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = stringResource(R.string.cd_google_signin),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = if (strings.isUrdu) "Google کے ساتھ سائن اِن کریں" else "Sign in with Google",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            if (strings.isUrdu) "Google کے ساتھ جاری رکھیں" else "Continue with Google",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
                         )
                     }
                 }
@@ -506,4 +586,3 @@ fun AuthScreen(
         Spacer(Modifier.height(24.dp))
     }
 }
-

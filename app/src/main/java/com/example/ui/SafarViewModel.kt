@@ -48,7 +48,7 @@ data class BookingDraft(
     val pickup: PeshawarLocation = PeshawarData.intracityLocations[0],
     val dropoff: PeshawarLocation = PeshawarData.intracityLocations[6],
     val cityRoute: CityRoute = PeshawarData.cityToCityRoutes[0],
-    val selectedCategory: VehicleCategory = VehicleCategory.ECONOMY,
+    val selectedCategory: VehicleCategory = VehicleCategory.ECONOMY_CAR,
     val offeredFarePkr: Int = 420,
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     val note: String = "",
@@ -112,7 +112,8 @@ class SafarViewModel(
     private val email: String,
     private val photoUrl: String = "",
     initialRole: AppRole = AppRole.PASSENGER,
-    initialPhone: String = ""
+    initialPhone: String = "",
+    initialCity: String = "Peshawar"
 ) : ViewModel() {
 
     private val _session = MutableStateFlow(
@@ -125,7 +126,13 @@ class SafarViewModel(
     )
     val session: StateFlow<SessionState> = _session.asStateFlow()
 
-    private val _draft = MutableStateFlow(BookingDraft())
+    private val _draft = MutableStateFlow(
+        BookingDraft(
+            activeCity = initialCity,
+            pickup = PakistanData.defaultPickupForCity(initialCity),
+            dropoff = PakistanData.defaultDropoffForCity(initialCity)
+        )
+    )
     val draft: StateFlow<BookingDraft> = _draft.asStateFlow()
 
     private val _syncError = MutableStateFlow<String?>(null)
@@ -353,7 +360,8 @@ class SafarViewModel(
             config.collect { appConfig ->
                 _draft.update {
                     val overrides = mapOf(
-                        "ECONOMY" to appConfig.economyBaseFarePkr,
+                        "ECONOMY_CAR" to appConfig.economyBaseFarePkr,
+                        "ECONOMY" to appConfig.miniBaseFarePkr,
                         "AC_RIDE" to appConfig.acRideBaseFarePkr,
                         "CITY_TO_CITY" to appConfig.cityToCityBaseFarePkr,
                         "RICKSHAW" to appConfig.rickshawBaseFarePkr,
@@ -1368,14 +1376,19 @@ class SafarViewModel(
         plate: String,
         cnicNumber: String = "",
         licenseNumber: String = "",
+        licenseExpiryDate: String = "",
+        dateOfBirth: String = "",
+        serviceType: String = "Driver",
         verificationDocuments: DriverVerificationDocuments = DriverVerificationDocuments(),
         autoApproveIfAdmin: Boolean = false,
-        city: String = "Peshawar"
+        city: String = "Peshawar",
+        onResult: (Boolean) -> Unit = {}
     ) {
         val isUr = config.value.activeLanguage == "ur"
         val approveNow = isSuperAdmin.value && autoApproveIfAdmin
         if (autoApproveIfAdmin && !approveNow) {
             showToast("Only super admins can add approved drivers")
+            onResult(false)
             return
         }
         viewModelScope.launch {
@@ -1388,11 +1401,15 @@ class SafarViewModel(
                 plate = plate,
                 cnicNumber = cnicNumber,
                 licenseNumber = licenseNumber,
+                licenseExpiryDate = licenseExpiryDate,
+                dateOfBirth = dateOfBirth,
+                serviceType = serviceType,
                 verificationDocuments = verificationDocuments,
                 autoApproveForAdmin = approveNow,
                 city = city
             )
                 .onSuccess {
+                    onResult(true)
                     showToast(
                         if (approveNow) {
                             if (isUr) "نیا ڈرائیور ${name.trim()} شامل اور منظور کر دیا گیا!"
@@ -1404,6 +1421,7 @@ class SafarViewModel(
                     )
                 }
                 .onFailure {
+                    onResult(false)
                     showToast(if (isUr) "درخواست جمع نہیں ہو سکی" else "Could not submit driver registration.")
                 }
         }

@@ -101,6 +101,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1804,7 +1805,7 @@ fun InDrivePassengerBookingHome(
                     Icon(Icons.Rounded.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (strings.isUrdu) "ڈرائیور موڈ پر جائیں" else "Switch to Driver Mode",
+                        if (strings.isUrdu) "ڈرائیور موڈ" else "Driver mode",
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -2313,6 +2314,22 @@ private fun SleekVehicleCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
+                Text(
+                    text = when (category) {
+                        VehicleCategory.CITY_TO_CITY -> if (isUrdu) "فی سیٹ • واپسی پر 10٪ رعایت" else "Per seat • 10% off return"
+                        else -> if (isUrdu) {
+                            "کم از کم Rs ${category.minimumFarePkr()}"
+                        } else {
+                            "Min Rs ${category.minimumFarePkr()}"
+                        }
+                    },
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    minLines = 2
+                )
             }
 
             // Sleek corner badges for Ride A/C (blue snowflake A/C tag) and City to city (travel luggage badge)

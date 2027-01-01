@@ -526,7 +526,8 @@ fun AdminScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     listOf(
-                        "ECONOMY" to "Economy",
+                        "ECONOMY_CAR" to "Economy",
+                        "ECONOMY" to "Mini",
                         "AC_RIDE" to "AC Ride",
                         "CITY_TO_CITY" to "City to City",
                         "RICKSHAW" to "Rickshaw",
@@ -1206,7 +1207,7 @@ fun AdminScreen(
         var plate by remember { mutableStateOf("") }
         var cnic by remember { mutableStateOf("") }
         var license by remember { mutableStateOf("") }
-        var category by remember { mutableStateOf(VehicleCategory.ECONOMY) }
+        var category by remember { mutableStateOf(VehicleCategory.ECONOMY_CAR) }
         var selectedCity by remember { mutableStateOf(if (selectedCityFilter == "ALL") "Peshawar" else selectedCityFilter) }
 
         ModalBottomSheet(onDismissRequest = { showAddDriverSheet = false }) {
@@ -1497,16 +1498,20 @@ private fun DriverAdminCard(
             if (checkedPrivate && privateInfo != null) {
                 val info = privateInfo!!
                 if (isSuperAdmin) Text(
-                    text = "Phone: ${info.phone.ifBlank { "—" }} • CNIC: ${info.cnicNumber.ifBlank { "—" }} • License: ${info.licenseNumber.ifBlank { "—" }}",
+                    text = "Phone: ${info.phone.ifBlank { "—" }} • CNIC: ${info.cnicNumber.ifBlank { "—" }} • License: ${info.licenseNumber.ifBlank { "—" }} • Expires: ${info.licenseExpiryDate.ifBlank { "—" }} • DOB: ${info.dateOfBirth.ifBlank { "—" }} • ${info.serviceType}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val documents = info.verificationDocuments
                 val documentStatus = listOf(
                     (if (strings.isUrdu) "ڈرائیور تصویر" else "Driver picture") to documents.driverPhotoBase64,
-                    (if (strings.isUrdu) "CNIC" else "CNIC") to documents.cnicPhotoBase64,
-                    (if (strings.isUrdu) "گاڑی رجسٹریشن" else "Car registration") to documents.carRegistrationPhotoBase64,
-                    (if (strings.isUrdu) "لائسنس" else "License") to documents.licensePhotoBase64
+                    (if (strings.isUrdu) "CNIC سامنے" else "CNIC front") to documents.cnicPhotoBase64,
+                    (if (strings.isUrdu) "CNIC پیچھے" else "CNIC back") to documents.cnicBackPhotoBase64,
+                    (if (strings.isUrdu) "لائسنس سامنے" else "License front") to documents.licensePhotoBase64,
+                    (if (strings.isUrdu) "لائسنس پیچھے" else "License back") to documents.licenseBackPhotoBase64,
+                    (if (strings.isUrdu) "گاڑی تصویر" else "Vehicle photo") to documents.vehiclePhotoBase64,
+                    (if (strings.isUrdu) "رجسٹریشن سامنے" else "Registration front") to documents.carRegistrationPhotoBase64,
+                    (if (strings.isUrdu) "رجسٹریشن پیچھے" else "Registration back") to documents.registrationBackPhotoBase64
                 ).joinToString(" • ") { (label, image) ->
                     "$label ${if (image.isNotBlank()) "✓" else "—"}"
                 }
@@ -1517,9 +1522,13 @@ private fun DriverAdminCard(
                 )
                 val verificationPhotos = listOf(
                     (if (strings.isUrdu) "ڈرائیور تصویر" else "Driver picture") to documents.driverPhotoBase64,
-                    (if (strings.isUrdu) "CNIC" else "CNIC") to documents.cnicPhotoBase64,
-                    (if (strings.isUrdu) "گاڑی رجسٹریشن" else "Car registration") to documents.carRegistrationPhotoBase64,
-                    (if (strings.isUrdu) "لائسنس" else "License") to documents.licensePhotoBase64
+                    (if (strings.isUrdu) "CNIC سامنے" else "CNIC front") to documents.cnicPhotoBase64,
+                    (if (strings.isUrdu) "CNIC پیچھے" else "CNIC back") to documents.cnicBackPhotoBase64,
+                    (if (strings.isUrdu) "لائسنس سامنے" else "License front") to documents.licensePhotoBase64,
+                    (if (strings.isUrdu) "لائسنس پیچھے" else "License back") to documents.licenseBackPhotoBase64,
+                    (if (strings.isUrdu) "گاڑی تصویر" else "Vehicle photo") to documents.vehiclePhotoBase64,
+                    (if (strings.isUrdu) "رجسٹریشن سامنے" else "Registration front") to documents.carRegistrationPhotoBase64,
+                    (if (strings.isUrdu) "رجسٹریشن پیچھے" else "Registration back") to documents.registrationBackPhotoBase64
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

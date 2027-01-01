@@ -53,8 +53,8 @@ enum class VehicleCategory(
 ) {
     ECONOMY(
         id = "ECONOMY",
-        nameEn = "Mini Car",
-        nameUr = "منی کار",
+        nameEn = "Mini",
+        nameUr = "منی",
         tagEn = "Alto / Cultus / Lancer",
         tagUr = "آلٹو / کلٹس / لانسر",
         seats = 4,
@@ -62,10 +62,21 @@ enum class VehicleCategory(
         perKmPkr = 32,
         etaMin = 4
     ),
+    ECONOMY_CAR(
+        id = "ECONOMY_CAR",
+        nameEn = "Economy",
+        nameUr = "اکانومی",
+        tagEn = "Affordable city rides",
+        tagUr = "کم خرچ شہری سفر",
+        seats = 4,
+        baseFarePkr = 200,
+        perKmPkr = 32,
+        etaMin = 4
+    ),
     AC_RIDE(
         id = "AC_RIDE",
-        nameEn = "Comfort A/C Car",
-        nameUr = "کمفرٹ اے سی کار",
+        nameEn = "Comfort A/C",
+        nameUr = "کمفرٹ اے سی",
         tagEn = "Corolla / City A/C",
         tagUr = "کرولا / سٹی اے سی",
         seats = 4,
@@ -135,7 +146,7 @@ enum class VehicleCategory(
     fun estimateFare(distanceKm: Double, baseFareOverridePkr: Int? = null): Int {
         val raw = (baseFareOverridePkr ?: baseFarePkr) + (distanceKm * perKmPkr).toInt()
         val step = if (this == CITY_TO_CITY) 100 else 10
-        return ((raw + step / 2) / step) * step
+        return (((raw + step / 2) / step) * step).coerceAtLeast(minimumFarePkr())
     }
 
     fun minimumFarePkr(isCityToCity: Boolean = false): Int = when {
@@ -143,15 +154,15 @@ enum class VehicleCategory(
         else -> when (canonicalPrimary()) {
             MOTO -> 100
             RICKSHAW -> 120
-            POOL_SHARE,
-    ECONOMY -> 150
+            POOL_SHARE, ECONOMY -> 150
+            ECONOMY_CAR -> 200
             AC_RIDE, COMFORT, PREMIUM_COMFORT -> 280
             CITY_TO_CITY -> 500
         }
     }
 
     /**
-     * Maps legacy Firestore category IDs into the 5 primary business categories for ride matching.
+     * Maps legacy Firestore category IDs into the primary business categories for ride matching.
      */
     fun canonicalPrimary(): VehicleCategory = when (this) {
         POOL_SHARE -> ECONOMY
@@ -164,11 +175,12 @@ enum class VehicleCategory(
 
     companion object {
         val primaryCategories: List<VehicleCategory> = listOf(
-            ECONOMY,      // 1. Mini Car
-            AC_RIDE,      // 2. Comfort A/C Car
-            CITY_TO_CITY, // 3. City to City
-            RICKSHAW,     // 4. Rickshaw
-            MOTO          // 5. Bike
+            ECONOMY_CAR,
+            ECONOMY,
+            AC_RIDE,
+            CITY_TO_CITY,
+            MOTO,
+            RICKSHAW
         )
 
         fun fromId(id: String): VehicleCategory = when (id.trim().uppercase()) {
@@ -176,7 +188,7 @@ enum class VehicleCategory(
             "COMFORT_AC", "COMFORT_AC_CAR" -> AC_RIDE
             "AUTO", "AUTO_RICKSHAW" -> RICKSHAW
             "BIKE" -> MOTO
-            else -> entries.firstOrNull { it.id == id } ?: ECONOMY
+            else -> entries.firstOrNull { it.id == id.trim().uppercase() } ?: ECONOMY
         }
     }
 }

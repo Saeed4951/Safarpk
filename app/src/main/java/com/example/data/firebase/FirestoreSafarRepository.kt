@@ -32,10 +32,11 @@ import java.util.concurrent.atomic.AtomicLong
 
 private fun defaultBaseFaresPkr(): Map<String, Long> = mapOf(
     "ECONOMY" to 200L,
+    "ECONOMY_CAR" to 200L,
     "AC_RIDE" to 280L,
     "CITY_TO_CITY" to 1200L,
     "RICKSHAW" to 120L,
-    "MOTO" to 60L
+    "MOTO" to 100L
 )
 
 /**
@@ -127,11 +128,12 @@ class FirestoreSafarRepository(
 
     suspend fun updateBaseFare(category: String, amountPkr: Int): Result<Unit> {
         val minimumFare = when (category) {
-            "ECONOMY" -> 200
+            "ECONOMY" -> 150
+            "ECONOMY_CAR" -> 200
             "AC_RIDE" -> 280
             "CITY_TO_CITY" -> 500
             "RICKSHAW" -> 120
-            "MOTO" -> 60
+            "MOTO" -> 100
             else -> return Result.failure(IllegalArgumentException("Invalid fare category"))
         }
         if (amountPkr !in minimumFare..100_000) {
@@ -565,6 +567,9 @@ class FirestoreSafarRepository(
                 phone = snap.getString("phone").orEmpty(),
                 cnicNumber = snap.getString("cnicNumber").orEmpty(),
                 licenseNumber = snap.getString("licenseNumber").orEmpty(),
+                licenseExpiryDate = snap.getString("licenseExpiryDate").orEmpty(),
+                dateOfBirth = snap.getString("dateOfBirth").orEmpty(),
+                serviceType = snap.getString("serviceType").orEmpty().ifBlank { "Driver" },
                 verificationDocuments = DriverVerificationDocuments(
                     driverPhotoBase64 = snap.getString("driverPhoto")
                         ?: snap.getString("selfieBase64").orEmpty(),
@@ -573,7 +578,11 @@ class FirestoreSafarRepository(
                     carRegistrationPhotoBase64 = ((snap.get("verificationDocuments") as? Map<*, *>)?.get("car_photo") as? String)?.takeIf { it.isNotBlank() } ?: snap.getString("carRegistrationPhoto")
                         ?: snap.getString("vehiclePhotoBase64").orEmpty(),
                     licensePhotoBase64 = snap.getString("licensePhoto")
-                        ?: snap.getString("drivingLicenseBase64").orEmpty()
+                        ?: snap.getString("drivingLicenseBase64").orEmpty(),
+                    cnicBackPhotoBase64 = snap.getString("cnicBackPhoto").orEmpty(),
+                    licenseBackPhotoBase64 = snap.getString("licenseBackPhoto").orEmpty(),
+                    vehiclePhotoBase64 = snap.getString("vehiclePhoto").orEmpty(),
+                    registrationBackPhotoBase64 = snap.getString("registrationBackPhoto").orEmpty()
                 )
             ).also {
                 if (it.phone.isNotBlank()) driverPhoneCache[docId] = it.phone
@@ -1483,6 +1492,9 @@ class FirestoreSafarRepository(
         plate: String,
         cnicNumber: String = "",
         licenseNumber: String = "",
+        licenseExpiryDate: String = "",
+        dateOfBirth: String = "",
+        serviceType: String = "Driver",
         verificationDocuments: DriverVerificationDocuments = DriverVerificationDocuments(),
         autoApproveForAdmin: Boolean = false,
         city: String = "Peshawar"
@@ -1527,10 +1539,17 @@ class FirestoreSafarRepository(
                 "phone" to cleanPhone,
                 "cnicNumber" to cleanCnic.takeIf { it.isNotEmpty() },
                 "licenseNumber" to cleanLicense.takeIf { it.isNotEmpty() },
+                "licenseExpiryDate" to licenseExpiryDate.trim().take(20).takeIf { it.isNotEmpty() },
+                "dateOfBirth" to dateOfBirth.trim().take(20).takeIf { it.isNotEmpty() },
+                "serviceType" to serviceType.trim().take(20).ifBlank { "Driver" },
                 "driverPhoto" to verificationDocuments.driverPhotoBase64.takeIf { it.isNotBlank() },
                 "cnicPhoto" to verificationDocuments.cnicPhotoBase64.takeIf { it.isNotBlank() },
+                "cnicBackPhoto" to verificationDocuments.cnicBackPhotoBase64.takeIf { it.isNotBlank() },
                 "carRegistrationPhoto" to verificationDocuments.carRegistrationPhotoBase64.takeIf { it.isNotBlank() },
+                "registrationBackPhoto" to verificationDocuments.registrationBackPhotoBase64.takeIf { it.isNotBlank() },
                 "licensePhoto" to verificationDocuments.licensePhotoBase64.takeIf { it.isNotBlank() },
+                "licenseBackPhoto" to verificationDocuments.licenseBackPhotoBase64.takeIf { it.isNotBlank() },
+                "vehiclePhoto" to verificationDocuments.vehiclePhotoBase64.takeIf { it.isNotBlank() },
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }

@@ -131,13 +131,18 @@ fun SafarPKRoot() {
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var authFlowFinished by rememberSaveable { mutableStateOf(Firebase.auth.currentUser != null) }
     var authLanguage by rememberSaveable { mutableStateOf("en") }
     var selectedRoleAfterAuth by rememberSaveable { mutableStateOf(AppRole.PASSENGER) }
     var phoneAfterAuth by rememberSaveable { mutableStateOf("") }
+    var nameAfterAuth by rememberSaveable { mutableStateOf("") }
+    var cityAfterAuth by rememberSaveable { mutableStateOf("Peshawar") }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            if (authFlowFinished || auth.currentUser == null) {
+                currentUser = auth.currentUser
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose {
@@ -165,7 +170,10 @@ fun SafarPKRoot() {
                 context = context,
                 credentialManager = credentialManager,
                 scope = scope,
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                onAuthSuccess = {
+                    authFlowFinished = true
+                    currentUser = Firebase.auth.currentUser
+                },
                 onUnauthenticated = {}
             )
         }
@@ -187,9 +195,12 @@ fun SafarPKRoot() {
                         onToggleLanguage = {
                             authLanguage = if (authLanguage == "ur") "en" else "ur"
                         },
-                        onAuthenticated = { phone, role ->
+                        onAuthenticated = { phone, role, city, name ->
                             phoneAfterAuth = phone
                             selectedRoleAfterAuth = role
+                            cityAfterAuth = city
+                            nameAfterAuth = name
+                            authFlowFinished = true
                             currentUser = Firebase.auth.currentUser
                         }
                     )
@@ -201,17 +212,26 @@ fun SafarPKRoot() {
         key(uid) {
             AuthenticatedSafarApp(
                 currentUserId = uid,
-                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "",
+                displayName = nameAfterAuth.takeIf { it.isNotBlank() }
+                    ?: user.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore("@")
+                    ?: "",
                 email = user.email.orEmpty(),
                 photoUrl = user.photoUrl?.toString().orEmpty(),
                 initialRole = selectedRoleAfterAuth,
                 initialPhone = phoneAfterAuth,
+                initialCity = cityAfterAuth,
                 onSignOut = {
                     signOutFromGoogle(
                         credentialManager = credentialManager,
                         scope = scope,
                         onSignOutComplete = {
+                            authFlowFinished = false
                             currentUser = null
+                            phoneAfterAuth = ""
+                            nameAfterAuth = ""
+                            selectedRoleAfterAuth = AppRole.PASSENGER
+                            cityAfterAuth = "Peshawar"
                         }
                     )
                 }
@@ -228,6 +248,7 @@ private fun AuthenticatedSafarApp(
     photoUrl: String,
     initialRole: AppRole,
     initialPhone: String,
+    initialCity: String,
     onSignOut: () -> Unit
 ) {
     var showAdminPinDialog by rememberSaveable { mutableStateOf(false) }
@@ -253,7 +274,8 @@ private fun AuthenticatedSafarApp(
                     email = email,
                     photoUrl = photoUrl,
                     initialRole = initialRole,
-                    initialPhone = initialPhone
+                    initialPhone = initialPhone,
+                    initialCity = initialCity
                 )
             }
         }
@@ -398,7 +420,10 @@ private fun AuthenticatedSafarApp(
         }
     }
 
-    SafarPKTheme(isUrdu = isUrdu, darkTheme = darkTheme) {
+    SafarPKTheme(
+        isUrdu = isUrdu,
+        darkTheme = darkTheme || session.currentRole == AppRole.DRIVER
+    ) {
         if (showAdminPinDialog) {
             AlertDialog(
                 onDismissRequest = { showAdminPinDialog = false },
@@ -702,8 +727,9 @@ private fun AuthenticatedSafarApp(
                         onRatePassenger = viewModel::rateCompletedRideAsDriver,
                         onSubmitTopUpRequest = viewModel::submitTopUpRequest,
                         onSwitchToPassenger = { viewModel.switchRole(AppRole.PASSENGER) },
+                        onOpenWallet = { driverTab = 1 },
                         onLoadDriverPhoto = viewModel::loadDriverPhoto,
-                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, city, documents ->
+                        onRegisterDriver = { name, phone, cat, model, year, plate, cnic, license, licenseExpiryDate, dateOfBirth, serviceType, city, documents, onResult ->
                             viewModel.registerDriver(
                                 name = name,
                                 phone = phone,
@@ -713,9 +739,13 @@ private fun AuthenticatedSafarApp(
                                 plate = plate,
                                 cnicNumber = cnic,
                                 licenseNumber = license,
+                                licenseExpiryDate = licenseExpiryDate,
+                                dateOfBirth = dateOfBirth,
+                                serviceType = serviceType,
                                 verificationDocuments = documents,
                                 autoApproveIfAdmin = false,
-                                city = city
+                                city = city,
+                                onResult = onResult
                             )
                         },
                         onSendMessage = { rideId, driver, text ->
@@ -734,7 +764,8 @@ private fun AuthenticatedSafarApp(
                         topUpRequests = topUpRequests,
                         commissionPercent = config.commissionPercent,
                         baseFaresPkr = mapOf(
-                            "ECONOMY" to config.economyBaseFarePkr,
+                            "ECONOMY_CAR" to config.economyBaseFarePkr,
+                            "ECONOMY" to config.miniBaseFarePkr,
                             "AC_RIDE" to config.acRideBaseFarePkr,
                             "CITY_TO_CITY" to config.cityToCityBaseFarePkr,
                             "RICKSHAW" to config.rickshawBaseFarePkr,

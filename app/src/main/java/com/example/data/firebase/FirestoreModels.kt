@@ -117,6 +117,9 @@ data class DriverPrivateInfo(
     val phone: String = "",
     val cnicNumber: String = "",
     val licenseNumber: String = "",
+    val licenseExpiryDate: String = "",
+    val dateOfBirth: String = "",
+    val serviceType: String = "Driver",
     val verificationDocuments: DriverVerificationDocuments = DriverVerificationDocuments()
 )
 
@@ -124,15 +127,27 @@ data class DriverVerificationDocuments(
     val driverPhotoBase64: String = "",
     val cnicPhotoBase64: String = "",
     val carRegistrationPhotoBase64: String = "",
-    val licensePhotoBase64: String = ""
+    val licensePhotoBase64: String = "",
+    val cnicBackPhotoBase64: String = "",
+    val licenseBackPhotoBase64: String = "",
+    val vehiclePhotoBase64: String = "",
+    val registrationBackPhotoBase64: String = ""
 ) {
     val isComplete: Boolean
-        get() = listOf(
+        get() {
+            val photos = listOf(
             driverPhotoBase64,
             cnicPhotoBase64,
+            cnicBackPhotoBase64,
+            licensePhotoBase64,
+            licenseBackPhotoBase64,
+            vehiclePhotoBase64,
             carRegistrationPhotoBase64,
-            licensePhotoBase64
-        ).all { it.isNotBlank() && it.length <= 125_000 }
+            registrationBackPhotoBase64
+            )
+            return photos.all { it.isNotBlank() && it.length <= 125_000 } &&
+                photos.sumOf(String::length) <= 750_000
+        }
 }
 
 @Keep
@@ -240,11 +255,12 @@ fun toAppConfigEntity(user: UserProfileDoc?, globalConfig: AppConfigDoc?): AppCo
     AppConfigEntity(
         id = 1,
         commissionPercent = (globalConfig?.commissionPercent ?: 10L).toInt().coerceIn(1, 35),
-        economyBaseFarePkr = (globalConfig?.baseFaresPkr?.get("ECONOMY") ?: 200L).toInt().coerceIn(200, 100000),
+        economyBaseFarePkr = (globalConfig?.baseFaresPkr?.get("ECONOMY_CAR") ?: 200L).toInt().coerceIn(200, 100000),
+        miniBaseFarePkr = (globalConfig?.baseFaresPkr?.get("ECONOMY") ?: 200L).toInt().coerceIn(150, 100000),
         acRideBaseFarePkr = (globalConfig?.baseFaresPkr?.get("AC_RIDE") ?: 280L).toInt().coerceIn(280, 100000),
         cityToCityBaseFarePkr = (globalConfig?.baseFaresPkr?.get("CITY_TO_CITY") ?: 1200L).toInt().coerceIn(500, 100000),
         rickshawBaseFarePkr = (globalConfig?.baseFaresPkr?.get("RICKSHAW") ?: 120L).toInt().coerceIn(120, 100000),
-        motoBaseFarePkr = (globalConfig?.baseFaresPkr?.get("MOTO") ?: 60L).toInt().coerceIn(60, 100000),
+        motoBaseFarePkr = (globalConfig?.baseFaresPkr?.get("MOTO") ?: 100L).toInt().coerceIn(100, 100000),
         activeLanguage = user?.activeLanguage?.takeIf { it == "ur" || it == "en" } ?: "en",
         isDarkMode = user?.darkMode ?: false
     )

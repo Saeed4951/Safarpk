@@ -2,8 +2,10 @@ package com.example.data.db
 
 import android.content.Context
 import androidx.room.Database
+import androidx.room.migration.Migration
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -14,13 +16,21 @@ import androidx.room.RoomDatabase
         WalletTransactionEntity::class,
         RideMessageEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class SafarDatabase : RoomDatabase() {
     abstract fun safarDao(): SafarDao
 
     companion object {
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE app_config ADD COLUMN miniBaseFarePkr INTEGER NOT NULL DEFAULT 150"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: SafarDatabase? = null
 
@@ -30,7 +40,8 @@ abstract class SafarDatabase : RoomDatabase() {
                     context.applicationContext,
                     SafarDatabase::class.java,
                     "safarpk.db"
-                ).fallbackToDestructiveMigration(true)
+                ).addMigrations(MIGRATION_9_10)
+                    .fallbackToDestructiveMigration(true)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 import android.net.Uri
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.Image
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
@@ -104,6 +107,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -172,8 +176,9 @@ fun DriverScreen(
     onUpdateDriverLocation: (Long, Double, Double) -> Unit = { _, _, _ -> },
     onRatePassenger: (Long, Int) -> Unit = { _, _ -> },
     onSubmitTopUpRequest: (driverId: Long, amountPkr: Int, method: String, referenceTid: String, proofImageBase64: String?) -> Unit,
-    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, city: String, documents: DriverVerificationDocuments) -> Unit,
+    onRegisterDriver: (name: String, phone: String, category: VehicleCategory, model: String, year: Int, plate: String, cnic: String, license: String, licenseExpiryDate: String, dateOfBirth: String, serviceType: String, city: String, documents: DriverVerificationDocuments, onResult: (Boolean) -> Unit) -> Unit,
     onSwitchToPassenger: () -> Unit = {},
+    onOpenWallet: () -> Unit = {},
     onLoadDriverPhoto: suspend (Long) -> String? = { null },
     onSendMessage: (Long, DriverEntity, String) -> Unit,
     onShowAlertBanner: (title: String, subtitle: String, kind: String) -> Unit = { _, _, _ -> },
@@ -185,7 +190,39 @@ fun DriverScreen(
     val context = LocalContext.current
 
     val activeDriver = drivers.firstOrNull { it.id == activeDriverId } ?: drivers.firstOrNull()
+    var registrationSubmitted by remember { mutableStateOf(false) }
     LaunchedEffect(activeDriver?.isOnline, activeDriver?.isBlocked) { if (activeDriver?.isOnline == true && !activeDriver.isBlocked) DriverLocationService.start(context) else DriverLocationService.stop(context) }
+    if (registrationSubmitted) {
+        Column(
+            modifier = modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Documents submitted", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Verification takes up to 12 hours",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(20.dp))
+            Text("Turn on notifications", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+            ) {
+                Text("Go to settings", fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        return
+    }
     if (activeDriver == null) {
         LazyColumn(
             modifier = modifier.fillMaxSize(),
@@ -212,7 +249,12 @@ fun DriverScreen(
                     strings = strings,
                     defaultName = defaultUserName,
                     defaultPhone = defaultUserPhone,
-                    onSubmit = onRegisterDriver
+                    onSubmit = { name, phone, cat, model, year, plate, cnic, license, licenseExpiryDate, dateOfBirth, serviceType, city, documents, onResult ->
+                        onRegisterDriver(name, phone, cat, model, year, plate, cnic, license, licenseExpiryDate, dateOfBirth, serviceType, city, documents) { success ->
+                            if (success) registrationSubmitted = true
+                            onResult(success)
+                        }
+                    }
                 )
             }
 
@@ -294,8 +336,14 @@ fun DriverScreen(
     }
 
     var counterRide by remember { mutableStateOf<RideRequestEntity?>(null) }
+    var selectedRequestRide by remember { mutableStateOf<RideRequestEntity?>(null) }
     var counterAmount by remember { mutableIntStateOf(0) }
     var showTopUpSheet by remember { mutableStateOf(false) }
+    var showDriverMenu by remember { mutableStateOf(false) }
+    var showNewRequests by remember { mutableStateOf(true) }
+    var enabledTariffIds by remember {
+        mutableStateOf(VehicleCategory.primaryCategories.map { it.id }.toSet())
+    }
     var chatRide by remember { mutableStateOf<RideRequestEntity?>(null) }
     var requestFilter by remember { mutableStateOf("ALL") } // "ALL", "MY_VEHICLE", "INTERCITY"
     var dismissedRatingRideIds by remember { mutableStateOf(setOf<Long>()) }
@@ -377,17 +425,21 @@ fun DriverScreen(
             modifier = modifier
         )
     } else {
-        val displayedOpenRides = remember(openRides, requestFilter, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), (localDriverCityOverride.ifBlank { activeDriver.city })) {
+        val displayedOpenRides = remember(openRides, requestFilter, enabledTariffIds, (localCarCatOverride.ifBlank { activeDriver.vehicleCategory }), (localDriverCityOverride.ifBlank { activeDriver.city })) {
             val cityScoped = openRides.filter {
-                (if (cityToCityLockedMode) it.isCityToCity else !it.isCityToCity) && com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, (localDriverCityOverride.ifBlank { activeDriver.city }))
+                com.example.model.PakistanData.matchesDriverCity(it.isCityToCity, it.city, (localDriverCityOverride.ifBlank { activeDriver.city }))
             }
+            val tariffScoped = cityScoped.filter {
+                VehicleCategory.fromId(it.vehicleCategory).canonicalPrimary().id in enabledTariffIds
+            }
+            val localRides = tariffScoped.filter { if (cityToCityLockedMode) it.isCityToCity else !it.isCityToCity }
             when (requestFilter) {
                 "MY_VEHICLE" -> {
                     val driverCat = VehicleCategory.fromId((localCarCatOverride.ifBlank { activeDriver.vehicleCategory }))
-                    cityScoped.filter { driverCat.matchesCategoryId(it.vehicleCategory) }
+                    localRides.filter { driverCat.matchesCategoryId(it.vehicleCategory) }
                 }
-                "INTERCITY" -> openRides.filter { it.isCityToCity }
-                else -> cityScoped
+                "INTERCITY" -> tariffScoped.filter { it.isCityToCity }
+                else -> localRides
             }
         }
 
@@ -411,6 +463,12 @@ fun DriverScreen(
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
+                    }
+                    IconButton(
+                        onClick = { showDriverMenu = true },
+                        modifier = Modifier.testTag("driver_menu_button")
+                    ) {
+                        Icon(Icons.Rounded.Menu, contentDescription = if (strings.isUrdu) "مینو" else "Menu")
                     }
                     OutlinedButton(
                         onClick = onSwitchToPassenger,
@@ -687,8 +745,12 @@ if (showChangeCarDialog) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Profile, rating & wallet stay 100% safe", fontSize = 11.sp, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("ECONOMY" to "Mini", "AC_RIDE" to "Comfort", "PREMIUM" to "City", "BIKE" to "Bike", "RICKSHAW" to "Auto").forEach { (cid, clabel) ->
-                        FilterChip(selected = editCat == cid, onClick = { editCat = cid }, label = { Text(clabel, fontSize = 10.sp) })
+                    VehicleCategory.primaryCategories.forEach { vehicleCategory ->
+                        FilterChip(
+                            selected = editCat == vehicleCategory.id,
+                            onClick = { editCat = vehicleCategory.id },
+                            label = { Text(vehicleCategory.nameEn, fontSize = 10.sp) }
+                        )
                     }
                 }
                 OutlinedTextField(value = editCity, onValueChange = { editCity = it }, label = { Text("City • شہر") }, singleLine = true)
@@ -873,11 +935,22 @@ Surface(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "${strings.incomingRequestsTitle} (${displayedOpenRides.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showNewRequests = !showNewRequests }
+                                .testTag("show_new_requests_pill"),
+                            shape = RoundedCornerShape(50),
+                            color = SafarLime.copy(alpha = 0.28f)
+                        ) {
+                            Text(
+                                text = "${if (strings.isUrdu) "نئی درخواستیں دکھائیں" else "Show new requests"} · ${displayedOpenRides.size}",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SafarLimeInk
+                            )
+                        }
                         Surface(shape = RoundedCornerShape(50), color = SafarLime.copy(alpha = 0.35f)) {
                             Text(
                                 text = if (hasAnyFreeTrial) {
@@ -893,34 +966,70 @@ Surface(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "ALL" to strings.filterAll,
-                            "MY_VEHICLE" to strings.filterMyVehicle,
-                            "INTERCITY" to strings.filterCityToCity
-                        ).forEach { (key, label) ->
-                            val selected = requestFilter == key
-                            FilterChip(
-                                selected = selected,
-                                onClick = { requestFilter = key },
-                                label = { Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SafarEmerald,
-                                    selectedLabelColor = SafarLime
-                                ),
-                                modifier = Modifier.testTag("driver_filter_${key.lowercase()}")
-                            )
+                    if (showNewRequests) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "ALL" to strings.filterAll,
+                                "MY_VEHICLE" to strings.filterMyVehicle,
+                                "INTERCITY" to strings.filterCityToCity
+                            ).forEach { (key, label) ->
+                                val selected = requestFilter == key
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { requestFilter = key },
+                                    label = { Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = SafarEmerald,
+                                        selectedLabelColor = SafarLime
+                                    ),
+                                    modifier = Modifier.testTag("driver_filter_${key.lowercase()}")
+                                )
+                            }
+                        }
+                        Text("Tariffs", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            VehicleCategory.primaryCategories.forEach { category ->
+                                FilterChip(
+                                    selected = category.id in enabledTariffIds,
+                                    onClick = {
+                                        enabledTariffIds = if (category.id in enabledTariffIds) {
+                                            enabledTariffIds - category.id
+                                        } else {
+                                            enabledTariffIds + category.id
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        VehicleCategoryIconBadge(
+                                            category = category,
+                                            size = 20.dp,
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                            tint = SafarEmerald
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            "${category.nameEn} · Rs ${category.minimumFarePkr()}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("driver_tariff_${category.id.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            if (displayedOpenRides.isEmpty()) {
+            if (showNewRequests && displayedOpenRides.isEmpty()) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -948,7 +1057,7 @@ Surface(
                         }
                     }
                 }
-            } else {
+            } else if (showNewRequests) {
                 items(displayedOpenRides, key = { it.id }) { ride ->
                     val existingBid = allBids.firstOrNull { it.rideId == ride.id && it.driverId == activeDriver.id }
                     IncomingRideRequestCard(
@@ -958,6 +1067,7 @@ Surface(
                         existingBid = existingBid,
                         strings = strings,
                         onAcceptDirect = { onAcceptOfferedFare(ride, activeDriver) },
+                        onOpenDetails = { selectedRequestRide = ride },
                         onOpenCounter = {
                             counterRide = ride
                             counterAmount = ride.offeredFarePkr + (if (ride.isCityToCity) 200 else 30)
@@ -1062,6 +1172,105 @@ Surface(
                     )
                 }
                 Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+
+    if (selectedRequestRide != null) {
+        val ride = selectedRequestRide!!
+        val selectedRideCanAccept =
+            activeDriver.isApproved &&
+                !activeDriver.isBlocked &&
+                VehicleCategory.fromId(ride.vehicleCategory).matchesCategoryId(activeDriver.vehicleCategory) &&
+                com.example.model.DriverCommissionRules.canAcceptRide(
+                    isCityToCity = ride.isCityToCity,
+                    walletBalancePkr = activeDriver.walletBalancePkr,
+                    freeIntracityLeft = activeDriver.freeIntracityLeft,
+                    freeCityToCityLeft = activeDriver.freeCityToCityLeft
+                )
+        ModalBottomSheet(onDismissRequest = { selectedRequestRide = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = if (strings.isUrdu) "نئی رائیڈ درخواست" else "Ride request",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (strings.isUrdu) "${ride.pickupAreaUr} ← ${ride.dropoffAreaUr}" else "${ride.pickupArea} → ${ride.dropoffArea}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${strings.pkrPrefix} ${ride.offeredFarePkr}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Button(
+                    onClick = {
+                        selectedRequestRide = null
+                        onAcceptOfferedFare(ride, activeDriver)
+                    },
+                    enabled = selectedRideCanAccept,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+                ) {
+                    Text(
+                        if (strings.isUrdu) "Rs ${ride.offeredFarePkr} میں قبول کریں"
+                        else "Accept for PKR ${ride.offeredFarePkr}",
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        counterRide = ride
+                        counterAmount = ride.offeredFarePkr + if (ride.isCityToCity) 200 else 30
+                        selectedRequestRide = null
+                    },
+                    enabled = selectedRideCanAccept,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (strings.isUrdu) "اپنا کرایہ پیش کریں" else "Offer your fare") }
+                OutlinedButton(
+                    onClick = { selectedRequestRide = null },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (strings.isUrdu) "بند کریں" else "Close") }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showDriverMenu) {
+        ModalBottomSheet(onDismissRequest = { showDriverMenu = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(if (strings.isUrdu) "ڈرائیور مینو" else "Driver menu", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                OutlinedButton(
+                    onClick = {
+                        showDriverMenu = false
+                        onOpenWallet()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (strings.isUrdu) "والیٹ" else "Wallet", fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        showDriverMenu = false
+                        onSwitchToPassenger()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SafarLime, contentColor = SafarLimeInk)
+                ) {
+                    Icon(Icons.Rounded.Person, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (strings.isUrdu) "مسافر موڈ" else "Passenger mode", fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -1669,9 +1878,14 @@ private fun IncomingRideRequestCard(
     existingBid: BidEntity?,
     strings: AppStrings,
     onAcceptDirect: () -> Unit,
-    onOpenCounter: () -> Unit
+    onOpenCounter: () -> Unit,
+    onOpenDetails: () -> Unit
 ) {
-    val canAct = driver.isApproved && !driver.isBlocked && com.example.model.DriverCommissionRules.canAcceptRide(
+    val category = VehicleCategory.fromId(ride.vehicleCategory)
+    val canAct = driver.isApproved &&
+        !driver.isBlocked &&
+        category.matchesCategoryId(driver.vehicleCategory) &&
+        com.example.model.DriverCommissionRules.canAcceptRide(
         isCityToCity = ride.isCityToCity,
         walletBalancePkr = driver.walletBalancePkr,
         freeIntracityLeft = driver.freeIntracityLeft,
@@ -1684,7 +1898,6 @@ private fun IncomingRideRequestCard(
     )
     val commPct = if (isFreeTrialRide) 0 else commissionPercent.coerceIn(0, 35)
     val comm = ((ride.offeredFarePkr * commPct) / 100.0).toInt()
-    val category = VehicleCategory.fromId(ride.vehicleCategory)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -1697,7 +1910,11 @@ private fun IncomingRideRequestCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(shape = RoundedCornerShape(50), color = SafarLime.copy(alpha = 0.35f)) {
+                Surface(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenDetails),
+                    shape = RoundedCornerShape(50),
+                    color = SafarLime.copy(alpha = 0.35f)
+                ) {
                     Text(
                         text = if (strings.isUrdu) "لائیو درخواست" else "Live request",
                         color = SafarLimeInk,
@@ -1898,7 +2115,7 @@ private fun IncomingRideRequestCard(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        if (ride.isCityToCity) "Bid offer" else strings.counterOfferBtn,
+                        if (strings.isUrdu) "اپنا کرایہ پیش کریں" else "Offer your fare",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
@@ -1912,7 +2129,12 @@ private fun IncomingRideRequestCard(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(strings.acceptFareBtn, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    Text(
+                        if (strings.isUrdu) "Rs ${ride.offeredFarePkr} میں قبول کریں"
+                        else "Accept for PKR ${ride.offeredFarePkr}",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }

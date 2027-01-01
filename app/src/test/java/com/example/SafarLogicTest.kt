@@ -20,29 +20,32 @@ class SafarLogicTest {
         val order = VehicleCategory.primaryCategories
         assertEquals(
             listOf(
+                VehicleCategory.ECONOMY_CAR,
                 VehicleCategory.ECONOMY,
                 VehicleCategory.AC_RIDE,
                 VehicleCategory.CITY_TO_CITY,
-                VehicleCategory.RICKSHAW,
-                VehicleCategory.MOTO
+                VehicleCategory.MOTO,
+                VehicleCategory.RICKSHAW
             ),
             order
         )
         assertEquals(
-            listOf("Mini Car", "Comfort A/C Car", "City to City", "Rickshaw", "Bike"),
+            listOf("Economy", "Mini", "Comfort A/C", "City to City", "Bike", "Rickshaw"),
             order.map { it.nameEn }
         )
-        // Verify pricing hierarchy on a typical 8 km Peshawar trip: Bike < Rickshaw < Mini Car < Comfort A/C Car
+        // Verify fares preserve the intended affordable-to-premium order.
         val bike = VehicleCategory.MOTO.estimateFare(8.0)
         val rickshaw = VehicleCategory.RICKSHAW.estimateFare(8.0)
         val mini = VehicleCategory.ECONOMY.estimateFare(8.0)
         val ac = VehicleCategory.AC_RIDE.estimateFare(8.0)
         assertTrue("Expected Bike ($bike) < Rickshaw ($rickshaw)", bike < rickshaw)
-        assertTrue("Expected Rickshaw ($rickshaw) < Mini Car ($mini)", rickshaw < mini)
-        assertTrue("Expected Mini Car ($mini) < Comfort A/C Car ($ac)", mini < ac)
+        assertTrue("Expected Rickshaw ($rickshaw) < Mini ($mini)", rickshaw < mini)
+        assertTrue("Expected Mini ($mini) < Comfort A/C ($ac)", mini < ac)
         // Legacy COMFORT/PREMIUM_COMFORT records seamlessly match Comfort A/C Car
         assertTrue(VehicleCategory.AC_RIDE.matchesCategoryId("COMFORT"))
         assertTrue(VehicleCategory.AC_RIDE.matchesCategoryId("PREMIUM_COMFORT"))
+        assertEquals(VehicleCategory.ECONOMY, VehicleCategory.fromId("ECONOMY"))
+        assertEquals(VehicleCategory.ECONOMY_CAR, VehicleCategory.fromId("ECONOMY_CAR"))
         assertEquals(VehicleCategory.ECONOMY, VehicleCategory.fromId("MINI_CAR"))
         assertEquals(VehicleCategory.MOTO, VehicleCategory.fromId("BIKE"))
     }
@@ -89,12 +92,14 @@ class SafarLogicTest {
     fun minimumFare_isEnforcedForEachPrimaryVehicleCategory() {
         assertEquals(100, VehicleCategory.MOTO.minimumFarePkr())
         assertEquals(120, VehicleCategory.RICKSHAW.minimumFarePkr())
+        assertEquals(200, VehicleCategory.ECONOMY_CAR.minimumFarePkr())
         assertEquals(150, VehicleCategory.ECONOMY.minimumFarePkr())
         assertEquals(280, VehicleCategory.AC_RIDE.minimumFarePkr())
         assertEquals(500, VehicleCategory.CITY_TO_CITY.minimumFarePkr())
         assertEquals(280, VehicleCategory.COMFORT.minimumFarePkr())
         assertEquals(280, VehicleCategory.PREMIUM_COMFORT.minimumFarePkr())
 
+        assertEquals(200, BookingDraft(selectedCategory = VehicleCategory.ECONOMY_CAR, offeredFarePkr = 50).finalOfferPkr)
         assertEquals(150, BookingDraft(selectedCategory = VehicleCategory.ECONOMY, offeredFarePkr = 50).finalOfferPkr)
         assertEquals(100, BookingDraft(selectedCategory = VehicleCategory.MOTO, offeredFarePkr = 50).finalOfferPkr)
         assertEquals(280, BookingDraft(selectedCategory = VehicleCategory.AC_RIDE, offeredFarePkr = 50).finalOfferPkr)
@@ -125,23 +130,29 @@ class SafarLogicTest {
     @Test
     fun driverVerification_requiresAllPhotoDocumentsWithinFirestoreLimit() {
         assertFalse(DriverVerificationDocuments().isComplete)
-        assertFalse(DriverVerificationDocuments(selfieBase64 = "photo").isComplete)
+        assertFalse(DriverVerificationDocuments(driverPhotoBase64 = "photo").isComplete)
         assertTrue(
             DriverVerificationDocuments(
-                selfieBase64 = "photo",
-                cnicFrontBase64 = "photo",
-                cnicBackBase64 = "photo",
-                drivingLicenseBase64 = "photo",
-                vehiclePhotoBase64 = "photo"
+                driverPhotoBase64 = "photo",
+                cnicPhotoBase64 = "photo",
+                cnicBackPhotoBase64 = "photo",
+                licensePhotoBase64 = "photo",
+                licenseBackPhotoBase64 = "photo",
+                vehiclePhotoBase64 = "photo",
+                carRegistrationPhotoBase64 = "photo",
+                registrationBackPhotoBase64 = "photo"
             ).isComplete
         )
         assertFalse(
             DriverVerificationDocuments(
-                selfieBase64 = "photo",
-                cnicFrontBase64 = "x".repeat(125_001),
-                cnicBackBase64 = "photo",
-                drivingLicenseBase64 = "photo",
-                vehiclePhotoBase64 = "photo"
+                driverPhotoBase64 = "photo",
+                cnicPhotoBase64 = "x".repeat(125_001),
+                cnicBackPhotoBase64 = "photo",
+                licensePhotoBase64 = "photo",
+                licenseBackPhotoBase64 = "photo",
+                vehiclePhotoBase64 = "photo",
+                carRegistrationPhotoBase64 = "photo",
+                registrationBackPhotoBase64 = "photo"
             ).isComplete
         )
     }
